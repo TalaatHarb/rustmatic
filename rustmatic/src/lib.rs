@@ -4,6 +4,7 @@
 
 pub mod builtin;
 pub mod complex;
+pub mod decomp;
 pub mod error;
 pub mod fft;
 pub mod format;

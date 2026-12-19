@@ -22,6 +22,7 @@ Rules of thumb:
 - I/O: `disp`, `printf`, `fprintf`, `sprintf`, `input`, `num2str`, `mat2str`, `error`, `warning`; auto-display of unsuppressed expressions in Octave format.
 - Control flow: `if/elseif/else`, `while`, `do ... until`, `for`, `switch`, `break/continue/return`, `try/catch`, user functions (also in sibling `.m` files), `+=`, `x++`.
 - Complex numbers: literals `3+4i`, `i`/`j`, `complex real imag conj abs angle`, complex arithmetic (`+ - * / .^ '` and `.'`), `exp log sqrt` (negative reals give complex results), indexing, concatenation and display; results narrow to real when every imaginary part is zero. Not supported by the transpiler.
+- Linear algebra (real and complex): `eig` (`[V,D] = eig(A)`), `lu`, `qr` (`qr(A,0)` economy), `chol` (`[R,p] = chol(A)`), `svd` (`[U,S,V] = svd(A)`), `rank pinv null orth expm cond det inv`, complex `\` `/` and matrix powers (`A^-1`, `A^0.5`).
 - Signal processing: `fft(x[, n])`, `ifft(x[, n])` (complex results as in Octave), `fftfreq rfftfreq timevec fftshift ifftshift nextpow2`.
 - Plotting extras: `subplot(r, c, k)`, `xlim`/`ylim`, and several series per graph (`plot(x, y1, 'r', x, y2, 'b')` or `hold on`).
 - Math: arithmetic with broadcasting, `* / \ ^` matrix ops, elementwise ops, comparisons, logic, `zeros ones eye rand linspace magic`, `size reshape repmat diag`, `sum prod mean median std var min max sort find cumsum`, `det inv trace norm dot cross`, rounding, `mod`, `gcd`, `lcm`, `factorial`, ...
@@ -31,3 +32,7 @@ Rules of thumb:
 ## Known limitations
 
 No complex numbers, cells, structs, function handles, N-d arrays, or integer types. There is no separate logical type: 0/1 arrays whose length matches the indexed extent act as masks. The transpiler is stricter than the interpreter: only numeric variables, string literals only as arguments to I/O and plot calls, and no `try/catch`, string variables, or struct fields (`transpile: ...` error).
+
+## Releases
+
+Pushing a tag named `v*` runs `.github/workflows/release.yml`, which publishes `rustmatic-script` and `rustmatic-editor` binaries for Linux, Windows and macOS (x86_64 and aarch64) plus `samples.zip` (the example scripts) to a GitHub release.

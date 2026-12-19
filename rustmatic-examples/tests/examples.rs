@@ -47,6 +47,7 @@ fn every_example_runs_and_produces_expected_output() {
             "fft_complex" => assert!(out.contains("|z| = 5") && out.contains("phase 60.0 degrees") && out.contains("sqrt(-4) = 0+2i")),
             "fft_filter" => assert!(out.contains("filter removed most of the noise")),
             "fft_sizes" => assert!(out.contains("padded N = 1024") && out.contains("padded: 12.500 Hz")),
+            "decompositions" => assert!(out.contains("eigenvalues: 1.855 3.476 6.669") && !out.contains(": 0\n")),
             "interactive" => assert!(out.contains("5 squared is 25")),
             "strings" => assert!(out.contains("names match") && out.contains("custom failure: 42")),
             _ => {}
@@ -63,7 +64,7 @@ fn transpilable_examples_translate() {
         if name == "strings" {
             continue; // uses string variables, which the transpiler rejects by design
         }
-        if name.starts_with("fft") {
+        if name.starts_with("fft") || name == "decompositions" {
             continue; // fft results are complex, which the transpiler rejects by design
         }
         let rs = transpile(&load_project(&path).unwrap()).unwrap_or_else(|e| panic!("{name}: {e}"));

@@ -12,6 +12,10 @@ pub struct Report {
     /// `(name, "RxC class")` for every workspace variable.
     pub workspace: Vec<(String, String)>,
     /// SVG files written for figures created by the executed code.
+    /// `(name, short preview)` for every workspace variable; empty for large values.
+    pub values: Vec<(String, String)>,
+    /// `clc` was executed.
+    pub clear_console: bool,
     pub figures: Vec<String>,
     pub exit_requested: bool,
 }
@@ -37,6 +41,8 @@ impl Session {
                         output: buf.take(),
                         error: result.err().map(|e| e.to_string()),
                         workspace: it.workspace(),
+                        values: it.workspace_values(),
+                        clear_console: std::mem::take(&mut it.clear_requested),
                         figures,
                         exit_requested: it.exit_requested.is_some(),
                     };

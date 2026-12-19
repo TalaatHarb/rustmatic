@@ -7,7 +7,7 @@ Octave/MATLAB-style numerics in Rust. Requires Rust 1.85+ (edition 2024); `cargo
 |---|---|
 | `rustmatic` | Core operations. Everything is a `Matrix` (`ndarray::Array2<f64>`; scalars are 1x1). Modules: `ops` (broadcast arithmetic, comparison, logic, elementwise math/trig), `linalg` (det, inv, solve, norm, dot, cross), `reduce` (sum, mean, sort, find, reshape, ...), `index` (1-based indexing with auto-grow/delete), `format` (Octave-style display, `sprintf`), `plot` (figure state, SVG output), `builtin` (`call(name, args, nargout)` dispatch by name). |
 | `rustmatic-script` | Octave/MATLAB-like language: `lexer` -> `parser` -> `interp` (tree-walking interpreter) and `transpile` (emits a standalone Rust program that calls the core). `Session` keeps an interpreter alive for interactive front ends. CLI: `rustmatic-script run <file>` / `transpile <file> [out]`. |
-| `rustmatic-editor` | ratatui TUI similar to the Octave UI: script editor, command window, workspace pane. F5/Ctrl-R run, Ctrl-S save, Tab switch focus, Ctrl-Q quit. `cargo run -p rustmatic-editor -- file.m` |
+| `rustmatic-editor` | ratatui TUI similar to the Octave UI: script editor, command window, workspace pane. F5/Ctrl-R run, Ctrl-S save, Tab switch focus, Ctrl-Q quit. The command window is a REPL (persistent variables, Up/Down history, cursor editing, `who`/`whos`/`exist`/`clear`/`clc`) and the workspace pane shows size, class and a value preview. `cargo run -p rustmatic-editor -- file.m` |
 | `rustmatic-examples` | Sample scripts (single files and multi-file projects in `scripts/<name>/main.m` plus sibling function files). `cargo run -p rustmatic-examples -- list \| run <name> \| transpile <name>`. Figures go to `target/examples-output`. |
 
 Rules of thumb:

@@ -1,9 +1,16 @@
 [workspace]
-resolver = "2"
+resolver = "3"
 members = [
+    "rustmatic",
+    "rustmatic-script",
     "rustmatic-editor",
-    "rustmatic-examples"
+    "rustmatic-examples",
 ]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.85"
 
 [workspace.dependencies]
 rustmatic = { path = "rustmatic" }

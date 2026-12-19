@@ -11,7 +11,7 @@ Legend: [x] done, [ ] planned. Optimizations are deliberately deferred.
 
 ## Types
 - [ ] logical type, integer types (`int8`..`uint64`), `single`
-- [ ] complex numbers (`real`, `imag`, `conj`, `angle`, `isreal`)
+- [x] complex numbers (`real`, `imag`, `conj`, `angle`, `isreal`)
 - [ ] cell arrays (`cell`, `cellfun`, `num2cell`, `cell2mat`), structs (`struct`, `fieldnames`, `isfield`)
 - [ ] N-d arrays (`cat`, `permute`, `squeeze`)
 
@@ -31,7 +31,7 @@ Legend: [x] done, [ ] planned. Optimizations are deliberately deferred.
 
 ## Linear algebra
 - [x] `det inv trace norm dot cross`, `\` and `/`
-- [ ] `rank`, `lu`, `qr`, `chol`, `eig`, `svd`, `pinv`, `expm`, `null`, `orth`
+- [x] `rank`, `lu`, `qr`, `chol`, `eig`, `svd`, `pinv`, `expm`, `null`, `orth`
 
 ## Strings
 - [x] `num2str int2str mat2str sprintf str2double strcmp strcmpi strcat strrep strtrim upper lower blanks`

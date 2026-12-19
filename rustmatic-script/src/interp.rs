@@ -5,6 +5,7 @@ use crate::ast::*;
 use rustmatic::format::{self, FmtArg};
 use rustmatic::index::{self, Arg};
 use rustmatic::complex::{self as cx, CMatrix};
+use rustmatic::{decomp, linalg};
 use rustmatic::{Matrix, builtin, ops, plot};
 use std::collections::HashMap;
 use std::io::{BufRead, Write};
@@ -20,6 +21,7 @@ const INTERP_BUILTINS: &[&str] = &[
     "isstruct", "num2str", "int2str", "mat2str", "str2double", "str2num", "strcmp", "strcmpi", "strcat", "strrep", "strtrim",
     "upper", "toupper", "lower", "tolower", "blanks", "repmat", "char", "double", "type",
     "fft", "ifft", "real", "imag", "conj", "angle", "arg", "complex", "iscomplex", "i", "j", "I", "J",
+    "eig", "lu", "qr", "chol", "svd", "rank", "pinv", "null", "orth", "expm", "cond",
 ];
 
 /// Builtins that act independently on the real and imaginary parts (they are linear in the first argument).
@@ -577,7 +579,12 @@ fn binary(op: BinOp, a: &Matrix, b: &Matrix) -> RResult<Matrix> {
 
 /// Real operands that still produce a complex result (negative base with a fractional exponent).
 fn needs_complex(op: BinOp, a: &Matrix, b: &Matrix) -> bool {
-    matches!(op, BinOp::EPow | BinOp::Pow) && a.len() == 1 && a.iter().any(|&x| x < 0.0) && b.iter().any(|x| x.fract() != 0.0)
+    let fractional = b.iter().any(|x| x.fract() != 0.0);
+    match op {
+        BinOp::EPow | BinOp::Pow if a.len() == 1 => a.iter().any(|&x| x < 0.0) && fractional,
+        BinOp::Pow => a.nrows() == a.ncols() && b.len() == 1 && fractional,
+        _ => false,
+    }
 }
 
 fn complex_binary(op: BinOp, a: &CMatrix, b: &CMatrix) -> RResult<Value> {
@@ -603,8 +610,9 @@ fn complex_binary(op: BinOp, a: &CMatrix, b: &CMatrix) -> RResult<Value> {
             }
             result
         }
-        BinOp::Div => return Err(scalar_only("/")),
-        BinOp::LDiv => return Err(scalar_only("\\")),
+        BinOp::Div => decomp::rdivide(a, b)?,
+        BinOp::LDiv => decomp::solve(a, b)?,
+        BinOp::Pow if b.re.len() == 1 && a.dim().0 == a.dim().1 => decomp::mpower(a, (b.re[[0, 0]], b.im[[0, 0]]))?,
         BinOp::Pow => return Err(scalar_only("^")),
         BinOp::Eq => return real(cx::eq(a, b, false)?),
         BinOp::Ne => return real(cx::eq(a, b, true)?),
@@ -616,6 +624,72 @@ fn complex_binary(op: BinOp, a: &CMatrix, b: &CMatrix) -> RResult<Value> {
         BinOp::Or | BinOp::OrOr => return real(ops::or(&nonzero(a), &nonzero(b))?),
     };
     Ok(Value::from_complex(c))
+}
+
+const DECOMP: &[&str] = &["eig", "lu", "qr", "chol", "svd", "rank", "pinv", "null", "orth", "expm", "cond"];
+
+/// Matrix decompositions and related functions; they accept real and complex arguments alike.
+fn call_decomp(name: &str, args: &[Value], nargout: usize, any_cx: bool) -> RResult<Option<Vec<Value>>> {
+    if !(DECOMP.contains(&name) || (any_cx && matches!(name, "det" | "inv"))) {
+        return Ok(None);
+    }
+    let bad = || ScriptError::runtime(format!("Invalid call to {name}"));
+    let a = args.first().ok_or_else(bad)?.complex();
+    let optional = |k: usize| -> RResult<Option<f64>> {
+        match args.get(k) {
+            Some(Value::Num(m)) => Ok(Some(rustmatic::as_scalar(m)?)),
+            Some(_) => Err(bad()),
+            None => Ok(None),
+        }
+    };
+    let cx = Value::from_complex;
+    let out = match name {
+        "det" => vec![cx(decomp::det(&a)?)],
+        "inv" => vec![cx(decomp::inv(&a)?)],
+        "expm" => vec![cx(decomp::expm(&a)?)],
+        "pinv" => vec![cx(decomp::pinv(&a, optional(1)?)?)],
+        "null" => vec![cx(decomp::null(&a)?)],
+        "orth" => vec![cx(decomp::orth(&a)?)],
+        "rank" => vec![Value::num(decomp::rank(&a, optional(1)?)? as f64)],
+        "cond" => vec![Value::num(decomp::cond(&a)?)],
+        "eig" if nargout <= 1 => vec![cx(decomp::eigenvalues(&a)?)],
+        "eig" => {
+            let (v, d) = decomp::eig(&a)?;
+            vec![cx(v), cx(d)]
+        }
+        "svd" if nargout <= 1 => vec![Value::Num(decomp::singular_values(&a)?)],
+        "svd" => {
+            let (u, s, v) = decomp::svd(&a, args.len() > 1)?;
+            vec![cx(u), cx(s), cx(v)]
+        }
+        "lu" => match nargout {
+            0 | 1 => vec![cx(decomp::lu_packed(&a))],
+            2 => {
+                let (l, u, p) = decomp::lu(&a);
+                vec![cx(cx_mul(&p.ctranspose(), &l)?), cx(u)]
+            }
+            _ => {
+                let (l, u, p) = decomp::lu(&a);
+                vec![cx(l), cx(u), cx(p)]
+            }
+        },
+        "qr" => {
+            let (q, r) = decomp::qr(&a, args.len() > 1);
+            if nargout <= 1 { vec![cx(r)] } else { vec![cx(q), cx(r)] }
+        }
+        _ => {
+            let (r, p) = decomp::chol(&a)?;
+            if p != 0 && nargout < 2 {
+                return Err(ScriptError::runtime("chol: input matrix must be positive definite"));
+            }
+            vec![cx(r), Value::num(p as f64)]
+        }
+    };
+    Ok(Some(out))
+}
+
+fn cx_mul(a: &CMatrix, b: &CMatrix) -> RResult<CMatrix> {
+    Ok(cx::mul(a, b)?)
 }
 
 const MAX_DEPTH: usize = 256;
@@ -715,6 +789,9 @@ impl Interpreter {
         let one = |v: Value| Ok(Some(vec![v]));
         let real = |m: Matrix| Ok(Some(vec![Value::Num(m)]));
         let bad = |what: &str| ScriptError::runtime(format!("Invalid call to {what}"));
+        if let Some(r) = call_decomp(name, args, nargout, any_cx)? {
+            return Ok(Some(r));
+        }
         match name {
             "i" | "j" | "I" | "J" if args.is_empty() => return one(Value::Cx(CMatrix::scalar(0.0, 1.0))),
             "fft" | "ifft" => {
@@ -749,6 +826,7 @@ impl Interpreter {
             "isreal" if matches!(first, Some(Value::Cx(_))) => return real(ops::from_bool(false)),
             "isnumeric" if matches!(first, Some(Value::Cx(_))) => return real(ops::from_bool(true)),
             "double" if matches!(first, Some(Value::Cx(_))) => return one(args[0].clone()),
+            "norm" if any_cx && args.len() == 1 => return one(Value::num(linalg::norm(&args[0].complex().abs()))),
             "abs" if any_cx => return real(args[0].complex().abs()),
             "exp" | "log" | "sqrt" => {
                 let Some(v) = first else { return Ok(None) };

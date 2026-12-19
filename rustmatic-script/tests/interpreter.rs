@@ -122,5 +122,27 @@ fn complex_numbers() {
     assert_eq!(run("v = zeros(1,2); v(2) = 2i; disp(v); v(2) = 0; disp(isreal(v))"), "   0 + 0i   0 + 2i\n1\n");
     assert_eq!(run("y = fft([1 2 3 4]); disp(y); disp(ifft(y))"), "   10 + 0i   -2 + 2i   -2 + 0i   -2 - 2i\n   1   2   3   4\n");
     assert!(run_err("max([1i 2])").contains("not supported"));
-    assert!(run_err("[1+1i 2] / [1 2]").contains("scalar"));
+    assert!(run_err("[1+1i 2] ^ 2").contains("scalar"));
+}
+
+#[test]
+fn eigen_and_decompositions() {
+    assert_eq!(run("printf('%g %g', eig([2 1; 1 2]))"), "1 3");
+    assert_eq!(run("e = eig([0 1; -1 0]); printf('%g %g %g', real(e(1)), imag(e(1)), imag(e(2)))"), "0 1 -1");
+    let check = |src: &str| assert_eq!(run(src), "1\n", "{src}");
+    check("A = [2 -1 0 3; 1 5 2 0; 0 1 1 1; 4 0 -2 3]; [V, D] = eig(A); disp(norm(A*V - V*D) < 1e-10)");
+    check("C = [1+2i 2; 3-1i 4i]; [V, D] = eig(C); disp(norm(C*V - V*D) < 1e-12)");
+    check("A = [4 1; 2 3]; [L, U, P] = lu(A); disp(norm(P*A - L*U) < 1e-12)");
+    check("A = [1 2; 3 4; 5 6]; [Q, R] = qr(A); disp(norm(Q*R - A) < 1e-12 && norm(Q'*Q - eye(3)) < 1e-12)");
+    check("A = [4 2; 2 3]; R = chol(A); disp(norm(R'*R - A) < 1e-12)");
+    check("A = [1+1i 2 0; 0 3 1i]; [U, S, V] = svd(A); disp(norm(U*S*V' - A) < 1e-12)");
+    check("A = [1 2; 3 4; 5 6]; disp(norm(pinv(A)*A - eye(2)) < 1e-12)");
+    check("A = [1+1i 2; 3 4]; disp(norm(A \\ A - eye(2)) < 1e-12 && norm(A / A - eye(2)) < 1e-12)");
+    check("A = [2 1; 1 2]; B = A^0.5; disp(norm(B*B - A) < 1e-12)");
+    assert_eq!(run("disp(rank([1 2; 2 4])); disp(svd([3 0; 0 4]))"), "1\n   4\n   3\n");
+    assert_eq!(run("printf('%.6f', expm([0 pi; -pi 0])(1, 1))"), "-1.000000");
+    assert_eq!(run("disp(det([1+1i 2; 3 4]))"), "-2 + 4i\n");
+    assert!(run_err("chol([1 2; 2 1])").contains("positive definite"));
+    assert!(run_err("eig([1 2 3])").contains("square"));
+    assert!(run_err("lu()").contains("Invalid call"));
 }

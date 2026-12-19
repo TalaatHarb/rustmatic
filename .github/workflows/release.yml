@@ -1,0 +1,67 @@
+name: release
+
+on:
+  push:
+    tags: [ 'v*' ]
+
+env:
+  CARGO_TERM_COLOR: always
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - { os: ubuntu-latest,  target: x86_64-unknown-linux-gnu,  name: linux-x86_64,   ext: "" }
+          - { os: windows-latest, target: x86_64-pc-windows-msvc,    name: windows-x86_64, ext: ".exe" }
+          - { os: macos-13,       target: x86_64-apple-darwin,       name: macos-x86_64,   ext: "" }
+          - { os: macos-latest,   target: aarch64-apple-darwin,      name: macos-aarch64,  ext: "" }
+    runs-on: ${{ matrix.os }}
+    steps:
+    - uses: actions/checkout@v4
+    - name: Install Rust target
+      run: rustup target add ${{ matrix.target }}
+    - name: Build
+      run: cargo build --release --target ${{ matrix.target }} -p rustmatic-script -p rustmatic-editor
+    - name: Stage binaries
+      shell: bash
+      run: |
+        mkdir dist
+        for bin in rustmatic-script rustmatic-editor; do
+          cp "target/${{ matrix.target }}/release/${bin}${{ matrix.ext }}" "dist/${bin}-${{ matrix.name }}${{ matrix.ext }}"
+        done
+    - uses: actions/upload-artifact@v4
+      with:
+        name: binaries-${{ matrix.name }}
+        path: dist/*
+
+  samples:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v4
+    - name: Zip samples
+      run: |
+        mkdir -p dist
+        cp -r rustmatic-examples/scripts samples
+        zip -9 -r dist/samples.zip samples
+    - uses: actions/upload-artifact@v4
+      with:
+        name: samples
+        path: dist/samples.zip
+
+  release:
+    needs: [ build, samples ]
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/download-artifact@v4
+      with:
+        path: dist
+        merge-multiple: true
+    - name: Publish release
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: gh release create "${{ github.ref_name }}" dist/* --repo "${{ github.repository }}" --title "${{ github.ref_name }}" --generate-notes

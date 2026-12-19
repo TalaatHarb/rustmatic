@@ -1,0 +1,63 @@
+use rustmatic_script::{Interpreter, SharedBuffer, load_project, transpile};
+use std::path::{Path, PathBuf};
+
+fn examples() -> Vec<(String, PathBuf)> {
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("scripts");
+    let mut found = vec![];
+    for e in std::fs::read_dir(dir).unwrap().flatten() {
+        let p = e.path();
+        let name = p.file_stem().unwrap().to_string_lossy().to_string();
+        if p.is_dir() && p.join("main.m").is_file() {
+            found.push((name, p.join("main.m")));
+        } else if p.extension().is_some_and(|x| x == "m") {
+            found.push((name, p));
+        }
+    }
+    found.sort();
+    found
+}
+
+fn run(path: &Path) -> String {
+    let src = load_project(path).unwrap();
+    rustmatic_script::with_big_stack(move || {
+        let out = SharedBuffer::new();
+        let mut it = Interpreter::with_io(Box::new(out.clone()), Box::new(std::io::Cursor::new("5\n")));
+        it.run_source(&src).unwrap_or_else(|e| panic!("example failed: {e}"));
+        out.take()
+    })
+}
+
+#[test]
+fn every_example_runs_and_produces_expected_output() {
+    // Plots are written relative to the working directory; keep them out of the source tree.
+    let tmp = std::env::temp_dir().join("rustmatic-example-tests");
+    std::fs::create_dir_all(&tmp).unwrap();
+    std::env::set_current_dir(&tmp).unwrap();
+    let all = examples();
+    assert!(all.len() >= 8, "expected the bundled examples, found {}", all.len());
+    for (name, path) in &all {
+        let out = run(path);
+        assert!(!out.is_empty(), "{name} printed nothing");
+        match name.as_str() {
+            "hello" => assert!(out.contains("rustmatic has 9 characters")),
+            "control_flow" => assert!(out.contains("FizzBuzz") && out.contains("sum 1..100 = 5050") && out.contains("midweek")),
+            "statistics" => assert!(out.contains("mean = 18.000, std = 13.491")),
+            "projectile" => assert!(out.contains("flight time: 2.883 s")),
+            "interactive" => assert!(out.contains("5 squared is 25")),
+            "strings" => assert!(out.contains("names match") && out.contains("custom failure: 42")),
+            _ => {}
+        }
+    }
+    assert!(tmp.join("sine_cosine.svg").is_file() && tmp.join("projectile.svg").is_file());
+}
+
+#[test]
+fn transpilable_examples_translate() {
+    for (name, path) in examples() {
+        if name == "strings" {
+            continue; // uses string variables, which the transpiler rejects by design
+        }
+        let rs = transpile(&load_project(&path).unwrap()).unwrap_or_else(|e| panic!("{name}: {e}"));
+        assert!(rs.contains("fn main()"), "{name}");
+    }
+}

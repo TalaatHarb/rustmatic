@@ -1,0 +1,235 @@
+//! Arithmetic, comparison, logical and elementwise math operations.
+
+use crate::{Error, Matrix, Result, scalar};
+
+/// Applies `f` elementwise with Octave broadcasting (scalars and singleton dimensions expand).
+pub fn broadcast(a: &Matrix, b: &Matrix, op: &str, f: impl Fn(f64, f64) -> f64) -> Result<Matrix> {
+    let (ar, ac) = a.dim();
+    let (br, bc) = b.dim();
+    let dim = |x: usize, y: usize| {
+        if x == y || y == 1 {
+            Some(x)
+        } else if x == 1 {
+            Some(y)
+        } else {
+            None
+        }
+    };
+    let (Some(r), Some(c)) = (dim(ar, br), dim(ac, bc)) else {
+        return Err(Error::new(format!(
+            "operator {op}: nonconformant arguments (op1 is {ar}x{ac}, op2 is {br}x{bc})"
+        )));
+    };
+    Ok(Matrix::from_shape_fn((r, c), |(i, j)| {
+        f(a[[if ar == 1 { 0 } else { i }, if ac == 1 { 0 } else { j }]],
+          b[[if br == 1 { 0 } else { i }, if bc == 1 { 0 } else { j }]])
+    }))
+}
+
+pub fn add(a: &Matrix, b: &Matrix) -> Result<Matrix> { broadcast(a, b, "+", |x, y| x + y) }
+pub fn sub(a: &Matrix, b: &Matrix) -> Result<Matrix> { broadcast(a, b, "-", |x, y| x - y) }
+pub fn emul(a: &Matrix, b: &Matrix) -> Result<Matrix> { broadcast(a, b, ".*", |x, y| x * y) }
+pub fn ediv(a: &Matrix, b: &Matrix) -> Result<Matrix> { broadcast(a, b, "./", |x, y| x / y) }
+pub fn epow(a: &Matrix, b: &Matrix) -> Result<Matrix> { broadcast(a, b, ".^", f64::powf) }
+pub fn eq(a: &Matrix, b: &Matrix) -> Result<Matrix> { broadcast(a, b, "==", |x, y| (x == y) as u8 as f64) }
+pub fn ne(a: &Matrix, b: &Matrix) -> Result<Matrix> { broadcast(a, b, "!=", |x, y| (x != y) as u8 as f64) }
+pub fn lt(a: &Matrix, b: &Matrix) -> Result<Matrix> { broadcast(a, b, "<", |x, y| (x < y) as u8 as f64) }
+pub fn le(a: &Matrix, b: &Matrix) -> Result<Matrix> { broadcast(a, b, "<=", |x, y| (x <= y) as u8 as f64) }
+pub fn gt(a: &Matrix, b: &Matrix) -> Result<Matrix> { broadcast(a, b, ">", |x, y| (x > y) as u8 as f64) }
+pub fn ge(a: &Matrix, b: &Matrix) -> Result<Matrix> { broadcast(a, b, ">=", |x, y| (x >= y) as u8 as f64) }
+pub fn and(a: &Matrix, b: &Matrix) -> Result<Matrix> { broadcast(a, b, "&", |x, y| (x != 0.0 && y != 0.0) as u8 as f64) }
+pub fn or(a: &Matrix, b: &Matrix) -> Result<Matrix> { broadcast(a, b, "|", |x, y| (x != 0.0 || y != 0.0) as u8 as f64) }
+pub fn not(a: &Matrix) -> Matrix { a.mapv(|x| (x == 0.0) as u8 as f64) }
+pub fn neg(a: &Matrix) -> Matrix { a.mapv(|x| -x) }
+pub fn transpose(a: &Matrix) -> Matrix { a.t().to_owned() }
+
+/// Octave `mod`: result has the sign of the divisor.
+pub fn modulo(a: &Matrix, b: &Matrix) -> Result<Matrix> {
+    broadcast(a, b, "mod", |x, y| if y == 0.0 { x } else { x - (x / y).floor() * y })
+}
+
+/// Octave `rem`: result has the sign of the dividend.
+pub fn rem(a: &Matrix, b: &Matrix) -> Result<Matrix> {
+    broadcast(a, b, "rem", |x, y| if y == 0.0 { x } else { x - (x / y).trunc() * y })
+}
+
+pub fn atan2(y: &Matrix, x: &Matrix) -> Result<Matrix> { broadcast(y, x, "atan2", f64::atan2) }
+
+/// Matrix product; a scalar operand degrades to elementwise multiplication.
+pub fn mul(a: &Matrix, b: &Matrix) -> Result<Matrix> {
+    if a.len() == 1 || b.len() == 1 {
+        return emul(a, b);
+    }
+    if a.ncols() != b.nrows() {
+        return Err(Error::new(format!(
+            "operator *: nonconformant arguments (op1 is {}x{}, op2 is {}x{})",
+            a.nrows(), a.ncols(), b.nrows(), b.ncols()
+        )));
+    }
+    Ok(a.dot(b))
+}
+
+/// `a / b`: elementwise for a scalar divisor, otherwise solves `x * b = a`.
+pub fn div(a: &Matrix, b: &Matrix) -> Result<Matrix> {
+    if b.len() == 1 {
+        return ediv(a, b);
+    }
+    Ok(crate::linalg::solve(&b.t().to_owned(), &a.t().to_owned())?.t().to_owned())
+}
+
+/// `a \ b`: solves `a * x = b`.
+pub fn ldiv(a: &Matrix, b: &Matrix) -> Result<Matrix> {
+    if a.len() == 1 {
+        return ediv(b, a);
+    }
+    crate::linalg::solve(a, b)
+}
+
+/// Matrix power with an integer exponent (negative exponents use the inverse).
+pub fn mpow(a: &Matrix, b: &Matrix) -> Result<Matrix> {
+    if a.len() == 1 && b.len() == 1 {
+        return epow(a, b);
+    }
+    if b.len() != 1 || b[[0, 0]].fract() != 0.0 {
+        return Err(Error::new("operator ^: only integer matrix powers are supported"));
+    }
+    if a.nrows() != a.ncols() {
+        return Err(Error::new("for x^y, only square matrix arguments are permitted"));
+    }
+    let mut n = b[[0, 0]] as i64;
+    let mut base = if n < 0 { crate::linalg::inv(a)? } else { a.clone() };
+    n = n.abs();
+    let mut result = Matrix::eye(a.nrows());
+    while n > 0 {
+        if n & 1 == 1 {
+            result = result.dot(&base);
+        }
+        base = base.dot(&base);
+        n >>= 1;
+    }
+    Ok(result)
+}
+
+/// Elementwise unary math function lookup by Octave name.
+pub fn unary(name: &str) -> Option<fn(f64) -> f64> {
+    Some(match name {
+        "sin" => f64::sin,
+        "cos" => f64::cos,
+        "tan" => f64::tan,
+        "asin" => f64::asin,
+        "acos" => f64::acos,
+        "atan" => f64::atan,
+        "sinh" => f64::sinh,
+        "cosh" => f64::cosh,
+        "tanh" => f64::tanh,
+        "asinh" => f64::asinh,
+        "acosh" => f64::acosh,
+        "atanh" => f64::atanh,
+        "sec" => |x| 1.0 / x.cos(),
+        "csc" => |x| 1.0 / x.sin(),
+        "cot" => |x| 1.0 / x.tan(),
+        "sind" => |x| if x % 180.0 == 0.0 { 0.0 } else { x.to_radians().sin() },
+        "cosd" => |x| if (x - 90.0) % 180.0 == 0.0 { 0.0 } else { x.to_radians().cos() },
+        "tand" => |x| if x % 180.0 == 0.0 { 0.0 } else { x.to_radians().tan() },
+        "deg2rad" => f64::to_radians,
+        "rad2deg" => f64::to_degrees,
+        "exp" => f64::exp,
+        "log" => f64::ln,
+        "log2" => f64::log2,
+        "log10" => f64::log10,
+        "sqrt" => f64::sqrt,
+        "abs" => f64::abs,
+        "floor" => f64::floor,
+        "ceil" => f64::ceil,
+        "round" => f64::round,
+        "fix" => f64::trunc,
+        "sign" => |x| if x == 0.0 || x.is_nan() { x } else { x.signum() },
+        "gamma" => gamma,
+        "factorial" => |x| gamma(x + 1.0).round(),
+        "isnan" => |x| x.is_nan() as u8 as f64,
+        "isinf" => |x| x.is_infinite() as u8 as f64,
+        _ => return None,
+    })
+}
+
+/// Lanczos approximation of the gamma function.
+fn gamma(x: f64) -> f64 {
+    if x == x.floor() && x > 0.0 && x < 171.0 {
+        return (1..x as u64).map(|i| i as f64).product();
+    }
+    if x < 0.5 {
+        return std::f64::consts::PI / ((std::f64::consts::PI * x).sin() * gamma(1.0 - x));
+    }
+    const G: [f64; 9] = [
+        0.999_999_999_999_809_9, 676.520_368_121_885_1, -1_259.139_216_722_402_8,
+        771.323_428_777_653_1, -176.615_029_162_140_6, 12.507_343_278_686_905,
+        -0.138_571_095_265_720_12, 9.984_369_578_019_572e-6, 1.505_632_735_149_311_6e-7,
+    ];
+    let x = x - 1.0;
+    let t = x + 7.5;
+    let s = G[0] + (1..9).map(|i| G[i] / (x + i as f64)).sum::<f64>();
+    (2.0 * std::f64::consts::PI).sqrt() * t.powf(x + 0.5) * (-t).exp() * s
+}
+
+/// Greatest common divisor / least common multiple helpers.
+pub fn gcd(a: f64, b: f64) -> f64 {
+    let (mut a, mut b) = (a.abs(), b.abs());
+    while b != 0.0 {
+        (a, b) = (b, a % b);
+    }
+    a
+}
+
+pub fn lcm(a: f64, b: f64) -> f64 {
+    if a == 0.0 || b == 0.0 { 0.0 } else { (a * b).abs() / gcd(a, b) }
+}
+
+pub fn is_prime(n: f64) -> bool {
+    if n < 2.0 || n.fract() != 0.0 {
+        return false;
+    }
+    let n = n as u64;
+    (2..).take_while(|i| i * i <= n).all(|i| n % i != 0)
+}
+
+/// Converts a boolean into an Octave-style 1/0 scalar.
+pub fn from_bool(b: bool) -> Matrix {
+    scalar(b as u8 as f64)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{array, row};
+
+    #[test]
+    fn broadcasting() {
+        let a = array![[1.0, 2.0], [3.0, 4.0]];
+        assert_eq!(add(&a, &scalar(1.0)).unwrap(), array![[2.0, 3.0], [4.0, 5.0]]);
+        assert_eq!(add(&a, &row(vec![10.0, 20.0])).unwrap(), array![[11.0, 22.0], [13.0, 24.0]]);
+        assert!(add(&a, &row(vec![1.0, 2.0, 3.0])).is_err());
+    }
+
+    #[test]
+    fn mod_and_rem_signs() {
+        assert_eq!(modulo(&scalar(-1.0), &scalar(3.0)).unwrap(), scalar(2.0));
+        assert_eq!(rem(&scalar(-1.0), &scalar(3.0)).unwrap(), scalar(-1.0));
+    }
+
+    #[test]
+    fn matrix_power_and_division() {
+        let a = array![[1.0, 1.0], [0.0, 1.0]];
+        assert_eq!(mpow(&a, &scalar(3.0)).unwrap(), array![[1.0, 3.0], [0.0, 1.0]]);
+        let b = array![[2.0, 0.0], [0.0, 4.0]];
+        let x = ldiv(&b, &array![[2.0], [8.0]]).unwrap();
+        assert_eq!(x, array![[1.0], [2.0]]);
+    }
+
+    #[test]
+    fn special_functions() {
+        assert!((unary("factorial").unwrap()(5.0) - 120.0).abs() < 1e-9);
+        assert_eq!(unary("sind").unwrap()(180.0), 0.0);
+        assert!(is_prime(13.0) && !is_prime(15.0));
+        assert_eq!(lcm(4.0, 6.0), 12.0);
+    }
+}

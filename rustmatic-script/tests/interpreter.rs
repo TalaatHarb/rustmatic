@@ -100,3 +100,15 @@ fn plotting_commands_build_a_figure() {
     assert!(run_err("plot(1:3, 1:2)").contains("same length"));
     assert!(run_err("print('x.png')").contains("SVG"));
 }
+
+#[test]
+fn type_command() {
+    assert_eq!(run("x = 5;\ntype x"), "x is a variable\n\nx = 5\n\n");
+    assert_eq!(run("type sin\ntype('disp')"), "sin is a built-in function\ndisp is a built-in function\n");
+    assert_eq!(
+        run("function r = f(a)\n  r = a + 1;\nend\ntype f"),
+        "f is the command-line function:\n\nfunction r = f(a)\n  r = a + 1;\nend\n\n"
+    );
+    assert_eq!(run("s = type('pi'); printf('%d', ischar(s));"), "1");
+    assert!(run_err("type nosuchthing").contains("undefined"));
+}

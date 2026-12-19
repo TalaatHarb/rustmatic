@@ -10,6 +10,16 @@ use std::io::{BufRead, Write};
 use std::rc::Rc;
 use std::time::Instant;
 
+/// Builtins implemented in this crate rather than in the core `rustmatic::builtin`.
+const INTERP_BUILTINS: &[&str] = &[
+    "disp", "display", "printf", "fprintf", "puts", "fputs", "fdisp", "sprintf", "error", "warning", "input", "exit", "quit",
+    "tic", "toc", "time", "now", "clc", "more", "format", "fflush", "fclose", "pause", "drawnow", "axis", "subplot", "xlim",
+    "ylim", "pkg", "clear", "close", "stdout", "stderr", "gcf", "gca", "figure", "hold", "grid", "plot", "scatter", "bar",
+    "title", "xlabel", "ylabel", "legend", "print", "saveas", "ischar", "isnumeric", "isreal", "islogical", "iscell",
+    "isstruct", "num2str", "int2str", "mat2str", "str2double", "str2num", "strcmp", "strcmpi", "strcat", "strrep", "strtrim",
+    "upper", "toupper", "lower", "tolower", "blanks", "repmat", "char", "double", "type",
+];
+
 type RResult<T> = Result<T, ScriptError>;
 
 /// A runtime value: a numeric matrix or a character row vector.
@@ -54,6 +64,8 @@ struct Frame {
 pub struct Interpreter {
     frames: Vec<Frame>,
     functions: HashMap<String, Rc<FuncDef>>,
+    /// Source text of user functions, as shown by `type`.
+    func_src: HashMap<String, String>,
     out: Box<dyn Write>,
     input: Box<dyn BufRead>,
     timer: Instant,
@@ -72,6 +84,7 @@ impl Interpreter {
         Interpreter {
             frames: vec![Frame { vars: HashMap::new() }],
             functions: HashMap::new(),
+            func_src: HashMap::new(),
             out,
             input,
             timer: Instant::now(),
@@ -104,6 +117,14 @@ impl Interpreter {
 
     pub fn run_source(&mut self, src: &str) -> RResult<()> {
         let program = crate::parse(src)?;
+        let lines: Vec<&str> = src.lines().collect();
+        for s in &program {
+            if let Stmt::Function(f) = s {
+                let (a, b) = f.lines;
+                let text = lines.get(a - 1..b.min(lines.len())).unwrap_or_default().join("\n");
+                self.func_src.insert(f.name.clone(), text.trim_end().to_string());
+            }
+        }
         self.run(&program)
     }
 
@@ -267,9 +288,34 @@ impl Interpreter {
             "grid" => plot::grid(arg != "off"),
             "close" => plot::reset(),
             "clear" => self.vars().clear(),
+            "type" => {
+                for a in args {
+                    let text = self.type_text(a)?;
+                    self.write(&text)?;
+                }
+            }
             _ => {}
         }
         Ok(())
+    }
+
+    /// Octave-style description of a name for `type`.
+    fn type_text(&self, name: &str) -> RResult<String> {
+        if let Some(v) = self.lookup(name) {
+            let shown = match v {
+                Value::Num(m) => format::display_matrix(name, m),
+                Value::Str(s) => format!("{name} = {s}\n"),
+            };
+            return Ok(format!("{name} is a variable\n\n{shown}\n"));
+        }
+        if let Some(f) = self.functions.get(name) {
+            let src = self.func_src.get(name).cloned().unwrap_or_else(|| format!("function {}", f.name));
+            return Ok(format!("{name} is the command-line function:\n\n{src}\n\n"));
+        }
+        if INTERP_BUILTINS.contains(&name) || !matches!(builtin::call(name, &[], 0), Ok(None)) {
+            return Ok(format!("{name} is a built-in function\n"));
+        }
+        Err(ScriptError::runtime(format!("type: '{name}' undefined")))
     }
 
     fn assign(&mut self, target: &LValue, value: Value) -> RResult<()> {
@@ -641,6 +687,14 @@ impl Interpreter {
             }
             "exit" | "quit" => {
                 self.exit_requested = Some(args.first().map_or(Ok(0), |a| rustmatic::as_scalar(&a.matrix()).map(|v| v as i32))?);
+                none
+            }
+            "type" => {
+                let names = args.iter().map(|a| a.text()).collect::<RResult<Vec<_>>>()?;
+                if names.is_empty() { return Err(ScriptError::runtime("Invalid call to type")); }
+                let text = names.iter().map(|n| self.type_text(n)).collect::<RResult<Vec<_>>>()?.concat();
+                if nargout > 0 { return one(Value::Str(text)); }
+                self.write(&text)?;
                 none
             }
             "tic" => { self.timer = Instant::now(); none }

@@ -4,7 +4,7 @@ use crate::ScriptError;
 use crate::ast::*;
 use crate::lexer::{Tok, Token, tokenize};
 
-const COMMANDS: [&str; 9] = ["hold", "close", "clear", "clc", "format", "more", "pkg", "grid", "axis"];
+const COMMANDS: [&str; 10] = ["hold", "close", "clear", "clc", "format", "more", "pkg", "grid", "axis", "type"];
 
 pub fn parse(src: &str) -> Result<Vec<Stmt>, ScriptError> {
     let mut p = Parser { toks: tokenize(src)?, pos: 0, index_depth: 0, matrix_depth: 0 };
@@ -280,6 +280,7 @@ impl Parser {
     }
 
     fn function(&mut self) -> PResult<Stmt> {
+        let first = self.line();
         self.next();
         let mut outputs = vec![];
         let name;
@@ -304,7 +305,8 @@ impl Parser {
         if !self.is_kw("function") && !matches!(self.peek(), Tok::Eof) {
             self.end_block(&["end", "endfunction"])?;
         }
-        Ok(Stmt::Function(FuncDef { name, params, outputs, body }))
+        let last = self.toks[self.pos.saturating_sub(1)].line.max(first);
+        Ok(Stmt::Function(FuncDef { name, params, outputs, body, lines: (first, last) }))
     }
 
     pub fn expr(&mut self) -> PResult<Expr> {

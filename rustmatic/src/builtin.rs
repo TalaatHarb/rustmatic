@@ -133,6 +133,45 @@ pub fn call(name: &str, args: &[Matrix], nargout: usize) -> Result<Option<Vec<Ma
         "isscalar" => { need(name, args, 1)?; one(bool_m(args[0].len() == 1)) }
         "isvector" => { need(name, args, 1)?; one(bool_m((args[0].nrows() == 1 || args[0].ncols() == 1) && args[0].len() >= 1)) }
         "issquare" => { need(name, args, 1)?; one(bool_m(args[0].nrows() == args[0].ncols())) }
+        "isrow" => { need(name, args, 1)?; one(bool_m(args[0].nrows() == 1)) }
+        "iscolumn" => { need(name, args, 1)?; one(bool_m(args[0].ncols() == 1)) }
+        "ismatrix" => { need(name, args, 1)?; one(bool_m(true)) }
+        "nthroot" => {
+            need(name, args, 2)?;
+            one(ops::broadcast(&args[0], &args[1], name, |x, n| {
+                if x < 0.0 && n % 2.0 != 0.0 { -(-x).powf(1.0 / n) } else { x.powf(1.0 / n) }
+            })?)
+        }
+        "sumsq" => { need(name, args, 1)?; call("sum", &[args[0].mapv(|x| x * x)], 1) }
+        "range" => {
+            need(name, args, 1)?;
+            let hi = call("max", &args[..1], 1)?.unwrap().remove(0);
+            let lo = call("min", &args[..1], 1)?.unwrap().remove(0);
+            one(ops::broadcast(&hi, &lo, name, |a, b| a - b)?)
+        }
+        "cummax" | "cummin" => {
+            need(name, args, 1)?;
+            let dim = dim_arg(&args[0], args, 1)?;
+            one(reduce::cumulative(&args[0], dim, if name == "cummax" { f64::max } else { f64::min }))
+        }
+        "kron" => {
+            need(name, args, 2)?;
+            let ((ar, ac), (br, bc)) = (args[0].dim(), args[1].dim());
+            one(Matrix::from_shape_fn((ar * br, ac * bc), |(i, j)| args[0][[i / br, j / bc]] * args[1][[i % br, j % bc]]))
+        }
+        "circshift" => {
+            need(name, args, 2)?;
+            let a = &args[0];
+            let k = crate::as_scalar(&args[1])? as i64;
+            let (r, c) = a.dim();
+            let by_col = args.get(2).map_or(r == 1, |d| matches!(crate::as_scalar(d), Ok(d) if d == 2.0));
+            if r * c == 0 { return one(a.clone()); }
+            one(Matrix::from_shape_fn((r, c), |(i, j)| if by_col {
+                a[[i, (j as i64 - k).rem_euclid(c as i64) as usize]]
+            } else {
+                a[[(i as i64 - k).rem_euclid(r as i64) as usize, j]]
+            }))
+        }
         "size" => {
             need(name, args, 1)?;
             let (r, c) = args[0].dim();
@@ -353,6 +392,19 @@ mod tests {
         assert_eq!(r, vec![scalar(2.0), scalar(3.0)]);
         let r = call("max", &[row(vec![1.0, 7.0])], 2).unwrap().unwrap();
         assert_eq!(r, vec![scalar(7.0), scalar(2.0)]);
+    }
+
+    #[test]
+    fn roadmap_batch_one() {
+        let v = |x: &[f64]| row(x.to_vec());
+        let c = |n: &str, a: &[Matrix]| call(n, a, 1).unwrap().unwrap().remove(0);
+        assert_eq!(c("circshift", &[v(&[1.0, 2.0, 3.0]), scalar(1.0)]), v(&[3.0, 1.0, 2.0]));
+        assert_eq!(c("cummax", &[v(&[1.0, 3.0, 2.0])]), v(&[1.0, 3.0, 3.0]));
+        assert_eq!(c("range", &[v(&[1.0, 5.0, 3.0])]), scalar(4.0));
+        assert_eq!(c("sumsq", &[v(&[1.0, 2.0])]), scalar(5.0));
+        assert_eq!(c("nthroot", &[scalar(-27.0), scalar(3.0)]), scalar(-3.0));
+        assert_eq!(c("kron", &[v(&[1.0, 2.0]), Matrix::eye(2)]).dim(), (2, 4));
+        assert_eq!(c("isrow", &[v(&[1.0, 2.0])]), scalar(1.0));
     }
 
     #[test]

@@ -148,6 +148,11 @@ pub fn unary(name: &str) -> Option<fn(f64) -> f64> {
         "factorial" => |x| gamma(x + 1.0).round(),
         "isnan" => |x| x.is_nan() as u8 as f64,
         "isinf" => |x| x.is_infinite() as u8 as f64,
+        "isfinite" => |x| x.is_finite() as u8 as f64,
+        "cbrt" => f64::cbrt,
+        "expm1" => f64::exp_m1,
+        "log1p" => f64::ln_1p,
+        "exp2" => f64::exp2,
         _ => return None,
     })
 }

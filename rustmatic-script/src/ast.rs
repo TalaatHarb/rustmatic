@@ -44,6 +44,8 @@ pub struct FuncDef {
     pub params: Vec<String>,
     pub outputs: Vec<String>,
     pub body: Vec<Stmt>,
+    /// 1-based source line range (inclusive) of the definition.
+    pub lines: (usize, usize),
 }
 
 #[derive(Debug, Clone, PartialEq)]

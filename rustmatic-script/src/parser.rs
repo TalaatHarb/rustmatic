@@ -4,7 +4,7 @@ use crate::ScriptError;
 use crate::ast::*;
 use crate::lexer::{Tok, Token, tokenize};
 
-const COMMANDS: [&str; 10] = ["hold", "close", "clear", "clc", "format", "more", "pkg", "grid", "axis", "type"];
+const COMMANDS: [&str; 14] = ["hold", "close", "clear", "clc", "format", "more", "pkg", "grid", "axis", "type", "who", "whos", "exist", "clearvars"];
 
 pub fn parse(src: &str) -> Result<Vec<Stmt>, ScriptError> {
     let mut p = Parser { toks: tokenize(src)?, pos: 0, index_depth: 0, matrix_depth: 0 };

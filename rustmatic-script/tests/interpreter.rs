@@ -146,3 +146,11 @@ fn eigen_and_decompositions() {
     assert!(run_err("eig([1 2 3])").contains("square"));
     assert!(run_err("lu()").contains("Invalid call"));
 }
+
+#[test]
+fn workspace_commands() {
+    let out = run("a = 1; bb = [1 2 3];\nwho\nwhos\nprintf('%d %d\\n', exist('a'), exist('zz'));\nclear a\nprintf('%d\\n', exist('a'));\nclear\nprintf('%d\\n', exist('bb'));");
+    assert!(out.contains("a  bb"), "{out}");
+    assert!(out.contains("1x3") && out.contains("24"), "{out}");
+    assert!(out.contains("1 0\n0\n0\n"), "{out}");
+}

@@ -19,7 +19,7 @@ const INTERP_BUILTINS: &[&str] = &[
     "pkg", "clear", "close", "stdout", "stderr", "gcf", "gca", "figure", "subplot", "xlim", "ylim", "hold", "grid", "plot", "scatter", "bar",
     "title", "xlabel", "ylabel", "legend", "print", "saveas", "ischar", "isnumeric", "isreal", "islogical", "iscell",
     "isstruct", "num2str", "int2str", "mat2str", "str2double", "str2num", "strcmp", "strcmpi", "strcat", "strrep", "strtrim",
-    "upper", "toupper", "lower", "tolower", "blanks", "repmat", "char", "double", "type",
+    "upper", "toupper", "lower", "tolower", "blanks", "repmat", "char", "double", "type", "who", "whos", "exist", "isvarname", "clearvars",
     "fft", "ifft", "real", "imag", "conj", "angle", "arg", "complex", "iscomplex", "i", "j", "I", "J",
     "eig", "lu", "qr", "chol", "svd", "rank", "pinv", "null", "orth", "expm", "cond",
 ];
@@ -87,6 +87,19 @@ enum Flow {
     Return,
 }
 
+/// Short single-line description of a value for workspace panes.
+fn preview(v: &Value) -> String {
+    match v {
+        Value::Num(m) if m.len() == 1 => format::display_matrix("", m).trim().trim_start_matches('=').trim().to_string(),
+        Value::Num(m) if m.len() <= 6 => {
+            let rows: Vec<String> = m.rows().into_iter().map(|r| r.iter().map(|x| format!("{x}")).collect::<Vec<_>>().join(" ")).collect();
+            format!("[{}]", rows.join("; "))
+        }
+        Value::Str(s) => format!("'{}'", s.chars().take(20).collect::<String>()),
+        _ => String::new(),
+    }
+}
+
 struct Frame {
     vars: HashMap<String, Value>,
 }
@@ -103,6 +116,8 @@ pub struct Interpreter {
     figure_count: usize,
     /// Set by `exit`/`quit`.
     pub exit_requested: Option<i32>,
+    /// Set by `clc`; front ends reset it after clearing their console.
+    pub clear_requested: bool,
 }
 
 impl Interpreter {
@@ -121,6 +136,7 @@ impl Interpreter {
             timer: Instant::now(),
             figure_count: 0,
             exit_requested: None,
+            clear_requested: false,
         }
     }
 
@@ -145,6 +161,51 @@ impl Interpreter {
             .collect();
         v.sort();
         v
+    }
+
+    /// Global variables as `(name, short value preview)` pairs, sorted by name.
+    pub fn workspace_values(&self) -> Vec<(String, String)> {
+        let mut v: Vec<_> = self.frames[0].vars.iter().map(|(k, val)| (k.clone(), preview(val))).collect();
+        v.sort();
+        v
+    }
+
+    fn who_text(&self, long: bool) -> String {
+        let ws = self.workspace();
+        if ws.is_empty() { return String::new(); }
+        if !long {
+            return format!("Variables visible from the current scope:\n\n{}\n\n", ws.iter().map(|(n, _)| n.as_str()).collect::<Vec<_>>().join("  "));
+        }
+        let mut out = String::from("Variables visible from the current scope:\n\n  Name        Size        Bytes  Class\n  ====        ====        =====  =====\n");
+        for (n, d) in &ws {
+            let val = &self.frames[0].vars[n];
+            let (size, class) = d.split_once(' ').unwrap_or((d, ""));
+            let bytes = match val {
+                Value::Num(m) => m.len() * 8,
+                Value::Cx(c) => c.re.len() * 16,
+                Value::Str(s) => s.chars().count(),
+            };
+            out.push_str(&format!("  {n:<10}  {size:<10}  {bytes:>6}  {class}\n"));
+        }
+        out.push('\n');
+        out
+    }
+
+    /// `clear` with names removes those variables; without names (or with `all`) everything goes.
+    fn clear_vars(&mut self, names: &[String]) {
+        if names.is_empty() || names.iter().any(|n| matches!(n.as_str(), "all" | "-all" | "variables" | "-v")) {
+            self.vars().clear();
+            if names.iter().any(|n| matches!(n.as_str(), "all" | "-all")) { self.functions.clear(); self.func_src.clear(); }
+        } else {
+            for n in names { self.vars().remove(n); }
+        }
+    }
+
+    fn exist_code(&self, name: &str) -> f64 {
+        if self.lookup(name).is_some() { 1.0 }
+        else if self.functions.contains_key(name) { 103.0 }
+        else if INTERP_BUILTINS.contains(&name) || !matches!(builtin::call(name, &[], 0), Ok(None)) { 5.0 }
+        else { 0.0 }
     }
 
     pub fn run_source(&mut self, src: &str) -> RResult<()> {
@@ -328,7 +389,14 @@ impl Interpreter {
             "hold" => plot::hold(arg != "off"),
             "grid" => plot::grid(arg != "off"),
             "close" => plot::reset(),
-            "clear" => self.vars().clear(),
+            "clear" | "clearvars" => self.clear_vars(args),
+            "clc" => self.clear_requested = true,
+            "who" => { let t = self.who_text(false); self.write(&t)?; }
+            "whos" => { let t = self.who_text(true); self.write(&t)?; }
+            "exist" => {
+                let code = self.exist_code(arg);
+                self.write(&format!("ans = {code}\n"))?;
+            }
             "type" => {
                 for a in args {
                     let text = self.type_text(a)?;
@@ -1002,7 +1070,29 @@ impl Interpreter {
                 if nargout > 0 { one(Value::num(secs)) } else { self.write(&format!("Elapsed time is {secs:.4} seconds\n"))?; none }
             }
             "time" | "now" => one(Value::num(std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0.0, |d| d.as_secs_f64()))),
-            "clc" | "more" | "format" | "fflush" | "fclose" | "pause" | "drawnow" | "axis" | "pkg" | "clear" | "close" => none,
+            "clear" | "clearvars" => {
+                let names = args.iter().map(|a| a.text()).collect::<RResult<Vec<_>>>()?;
+                self.clear_vars(&names);
+                none
+            }
+            "clc" => { self.clear_requested = true; none }
+            "who" | "whos" => {
+                let text = self.who_text(name == "whos");
+                self.write(&text)?;
+                none
+            }
+            "exist" => {
+                let n = text_of(args, 0, name)?;
+                one(Value::num(self.exist_code(&n)))
+            }
+            "isvarname" => {
+                let n = text_of(args, 0, name)?;
+                let ok = n.chars().next().is_some_and(|c| c.is_alphabetic() || c == '_')
+                    && n.chars().all(|c| c.is_alphanumeric() || c == '_')
+                    && !matches!(n.as_str(), "if" | "else" | "elseif" | "end" | "for" | "while" | "do" | "until" | "switch" | "case" | "otherwise" | "function" | "return" | "break" | "continue" | "try" | "catch");
+                one(Value::num(if ok { 1.0 } else { 0.0 }))
+            }
+            "more" | "format" | "fflush" | "fclose" | "pause" | "drawnow" | "axis" | "pkg" | "close" => none,
             "subplot" => {
                 // Accepts subplot(r, c, k) and the compact subplot(rck) form.
                 let nums: Vec<f64> = args.iter().map(|a| rustmatic::as_scalar(&a.matrix())).collect::<Result<_, _>>()?;

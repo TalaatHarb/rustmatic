@@ -1,6 +1,7 @@
 //! Octave-style value display and C-style `printf` formatting.
 
 use crate::Matrix;
+use crate::complex::CMatrix;
 
 /// Argument for [`sprintf`]: numbers and strings (strings feed `%s`/`%c` or are spread as char codes for `%d`).
 #[derive(Debug, Clone, PartialEq)]
@@ -254,11 +255,60 @@ pub fn disp_matrix(m: &Matrix) -> String {
     matrix_body(m)
 }
 
+fn complex_text(re: f64, im: f64, decimals: Option<usize>) -> String {
+    let part = |x: f64| match decimals {
+        Some(d) if x.is_finite() => format!("{x:.d$}"),
+        _ => special(x).map_or_else(|| format!("{}", x as i64), String::from),
+    };
+    let sign = if im.is_sign_negative() && !im.is_nan() { '-' } else { '+' };
+    format!("{} {sign} {}i", part(re), part(im.abs()))
+}
+
+fn complex_decimals(c: &CMatrix) -> Option<usize> {
+    let all_int = c.re.iter().chain(c.im.iter()).all(|&x| is_int(x) || !x.is_finite());
+    (!all_int).then_some(4)
+}
+
+/// Text Octave prints after `name = ` for a complex value.
+pub fn display_cmatrix(name: &str, c: &CMatrix) -> String {
+    if c.re.len() == 1 {
+        return format!("{name} = {}\n", disp_cmatrix(c).trim_end());
+    }
+    format!("{name} =\n\n{}\n", disp_cmatrix(c))
+}
+
+/// What `disp(z)` prints for a complex value.
+pub fn disp_cmatrix(c: &CMatrix) -> String {
+    let d = complex_decimals(c);
+    if c.re.len() == 1 {
+        return format!("{}\n", complex_text(c.re[[0, 0]], c.im[[0, 0]], d));
+    }
+    let cells: Vec<Vec<String>> = (0..c.re.nrows())
+        .map(|i| (0..c.re.ncols()).map(|j| complex_text(c.re[[i, j]], c.im[[i, j]], d)).collect())
+        .collect();
+    let width = cells.iter().flatten().map(String::len).max().unwrap_or(0) + 3;
+    cells.iter().map(|r| r.iter().map(|x| format!("{x:>width$}")).collect::<String>() + "\n").collect()
+}
+
+/// Flattens a complex matrix into printf arguments: real and imaginary part of each element, column-major.
+pub fn cmatrix_args(c: &CMatrix) -> Vec<FmtArg> {
+    c.re.t().iter().zip(c.im.t().iter()).flat_map(|(&r, &i)| [FmtArg::Num(r), FmtArg::Num(i)]).collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::{array, row, scalar};
     use FmtArg::*;
+
+    #[test]
+    fn complex_display() {
+        let z = CMatrix::scalar(3.0, -4.0);
+        assert_eq!(display_cmatrix("z", &z), "z = 3 - 4i\n");
+        assert_eq!(disp_cmatrix(&CMatrix::scalar(0.5, 1.0)), "0.5000 + 1.0000i\n");
+        let m = CMatrix::new(array![[1.0, 2.0]], array![[2.0, -1.0]]).unwrap();
+        assert_eq!(disp_cmatrix(&m), "   1 + 2i   2 - 1i\n");
+    }
 
     #[test]
     fn display_scalars_and_matrices() {

@@ -43,12 +43,18 @@ fn every_example_runs_and_produces_expected_output() {
             "control_flow" => assert!(out.contains("FizzBuzz") && out.contains("sum 1..100 = 5050") && out.contains("midweek")),
             "statistics" => assert!(out.contains("mean = 18.000, std = 13.491")),
             "projectile" => assert!(out.contains("flight time: 2.883 s")),
+            "fft_spectrum" => assert!(out.contains("strongest tone: 50 Hz") && out.contains("second tone:    120 Hz")),
+            "fft_complex" => assert!(out.contains("|z| = 5") && out.contains("phase 60.0 degrees") && out.contains("sqrt(-4) = 0+2i")),
+            "fft_filter" => assert!(out.contains("filter removed most of the noise")),
+            "fft_sizes" => assert!(out.contains("padded N = 1024") && out.contains("padded: 12.500 Hz")),
             "interactive" => assert!(out.contains("5 squared is 25")),
             "strings" => assert!(out.contains("names match") && out.contains("custom failure: 42")),
             _ => {}
         }
     }
     assert!(tmp.join("sine_cosine.svg").is_file() && tmp.join("projectile.svg").is_file());
+    let spectrum = std::fs::read_to_string(tmp.join("fft_spectrum.svg")).unwrap();
+    assert_eq!(spectrum.matches("<polyline").count(), 2, "one series per subplot panel");
 }
 
 #[test]
@@ -56,6 +62,9 @@ fn transpilable_examples_translate() {
     for (name, path) in examples() {
         if name == "strings" {
             continue; // uses string variables, which the transpiler rejects by design
+        }
+        if name.starts_with("fft") {
+            continue; // fft results are complex, which the transpiler rejects by design
         }
         let rs = transpile(&load_project(&path).unwrap()).unwrap_or_else(|e| panic!("{name}: {e}"));
         assert!(rs.contains("fn main()"), "{name}");

@@ -3,7 +3,9 @@
 //! Every numeric value is a 2-D [`Matrix`] of `f64`; scalars are 1x1 matrices.
 
 pub mod builtin;
+pub mod complex;
 pub mod error;
+pub mod fft;
 pub mod format;
 pub mod index;
 pub mod linalg;

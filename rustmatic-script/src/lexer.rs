@@ -5,6 +5,8 @@ use crate::ScriptError;
 #[derive(Debug, Clone, PartialEq)]
 pub enum Tok {
     Num(f64),
+    /// Imaginary literal such as `3i`.
+    Imag(f64),
     Str(String),
     Ident(String),
     Op(&'static str),
@@ -74,7 +76,12 @@ pub fn tokenize(src: &str) -> Result<Vec<Token>, ScriptError> {
                     }
                 }
                 let text: String = chars[start..i].iter().collect();
-                push(&mut out, Tok::Num(text.parse().map_err(|_| err(format!("invalid number '{text}'")))?), space);
+                let value: f64 = text.parse().map_err(|_| err(format!("invalid number '{text}'")))?;
+                let imaginary = matches!(chars.get(i), Some('i' | 'j' | 'I' | 'J')) && !chars.get(i + 1).is_some_and(|c| c.is_alphanumeric() || *c == '_');
+                if imaginary {
+                    i += 1;
+                }
+                push(&mut out, if imaginary { Tok::Imag(value) } else { Tok::Num(value) }, space);
                 space = false;
                 continue;
             }
@@ -142,7 +149,7 @@ fn char_byte(chars: &[char], i: usize) -> usize {
 fn is_transpose(out: &[Token], space: bool, brackets: &[char]) -> bool {
     let Some(prev) = out.last() else { return false };
     let value_like = match &prev.tok {
-        Tok::Num(_) | Tok::Str(_) => true,
+        Tok::Num(_) | Tok::Imag(_) | Tok::Str(_) => true,
         Tok::Ident(n) => !matches!(n.as_str(), "case" | "if" | "elseif" | "while" | "until" | "switch" | "return"),
         Tok::Op(o) => matches!(*o, ")" | "]" | "}" | "'" | ".'"),
         _ => false,
@@ -156,6 +163,12 @@ mod tests {
 
     fn toks(s: &str) -> Vec<Tok> {
         tokenize(s).unwrap().into_iter().map(|t| t.tok).collect()
+    }
+
+    #[test]
+    fn imaginary_literals() {
+        assert_eq!(toks("3i 2.5j")[..2], [Tok::Imag(3.0), Tok::Imag(2.5)]);
+        assert_eq!(toks("3if")[0], Tok::Num(3.0));
     }
 
     #[test]

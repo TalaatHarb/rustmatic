@@ -112,3 +112,15 @@ fn type_command() {
     assert_eq!(run("s = type('pi'); printf('%d', ischar(s));"), "1");
     assert!(run_err("type nosuchthing").contains("undefined"));
 }
+
+#[test]
+fn complex_numbers() {
+    assert_eq!(run("z = 3 + 4i"), "z = 3 + 4i\n");
+    assert_eq!(run("printf('%g %g', abs(3+4i), angle(1i))"), "5 1.5708");
+    assert_eq!(run("w = [1+2i, 3-1i]; disp(w'); disp(real(w .* w))"), "   1 - 2i\n   3 + 1i\n  -3   8\n");
+    assert_eq!(run("disp(1i^2); disp(sqrt(-4)); x = (1+2i) * (1-2i)"), "-1\n0 + 2i\nx = 5\n");
+    assert_eq!(run("v = zeros(1,2); v(2) = 2i; disp(v); v(2) = 0; disp(isreal(v))"), "   0 + 0i   0 + 2i\n1\n");
+    assert_eq!(run("y = fft([1 2 3 4]); disp(y); disp(ifft(y))"), "   10 + 0i   -2 + 2i   -2 + 0i   -2 - 2i\n   1   2   3   4\n");
+    assert!(run_err("max([1i 2])").contains("not supported"));
+    assert!(run_err("[1+1i 2] / [1 2]").contains("scalar"));
+}

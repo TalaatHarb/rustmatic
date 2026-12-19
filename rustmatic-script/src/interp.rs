@@ -4,6 +4,7 @@ use crate::ScriptError;
 use crate::ast::*;
 use rustmatic::format::{self, FmtArg};
 use rustmatic::index::{self, Arg};
+use rustmatic::complex::{self as cx, CMatrix};
 use rustmatic::{Matrix, builtin, ops, plot};
 use std::collections::HashMap;
 use std::io::{BufRead, Write};
@@ -13,19 +14,32 @@ use std::time::Instant;
 /// Builtins implemented in this crate rather than in the core `rustmatic::builtin`.
 const INTERP_BUILTINS: &[&str] = &[
     "disp", "display", "printf", "fprintf", "puts", "fputs", "fdisp", "sprintf", "error", "warning", "input", "exit", "quit",
-    "tic", "toc", "time", "now", "clc", "more", "format", "fflush", "fclose", "pause", "drawnow", "axis", "subplot", "xlim",
-    "ylim", "pkg", "clear", "close", "stdout", "stderr", "gcf", "gca", "figure", "hold", "grid", "plot", "scatter", "bar",
+    "tic", "toc", "time", "now", "clc", "more", "format", "fflush", "fclose", "pause", "drawnow", "axis",
+    "pkg", "clear", "close", "stdout", "stderr", "gcf", "gca", "figure", "subplot", "xlim", "ylim", "hold", "grid", "plot", "scatter", "bar",
     "title", "xlabel", "ylabel", "legend", "print", "saveas", "ischar", "isnumeric", "isreal", "islogical", "iscell",
     "isstruct", "num2str", "int2str", "mat2str", "str2double", "str2num", "strcmp", "strcmpi", "strcat", "strrep", "strtrim",
     "upper", "toupper", "lower", "tolower", "blanks", "repmat", "char", "double", "type",
+    "fft", "ifft", "real", "imag", "conj", "angle", "arg", "complex", "iscomplex", "i", "j", "I", "J",
+];
+
+/// Builtins that act independently on the real and imaginary parts (they are linear in the first argument).
+const LINEAR: &[&str] = &[
+    "sum", "mean", "cumsum", "reshape", "repmat", "diag", "trace", "circshift", "fliplr", "flipud", "flip", "triu", "tril",
+    "fftshift", "ifftshift",
+];
+
+/// Builtins whose result depends only on the shape of the first argument.
+const SHAPE: &[&str] = &[
+    "numel", "length", "rows", "columns", "size", "ndims", "isempty", "isscalar", "isvector", "isrow", "iscolumn", "ismatrix", "issquare",
 ];
 
 type RResult<T> = Result<T, ScriptError>;
 
-/// A runtime value: a numeric matrix or a character row vector.
+/// A runtime value: a numeric matrix, a complex matrix or a character row vector.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Value {
     Num(Matrix),
+    Cx(CMatrix),
     Str(String),
 }
 
@@ -34,9 +48,23 @@ impl Value {
         Value::Num(rustmatic::scalar(x))
     }
 
+    /// Wraps a complex result, narrowing it to a real matrix when every imaginary part is zero.
+    fn from_complex(c: CMatrix) -> Value {
+        if c.is_real() { Value::Num(c.re) } else { Value::Cx(c) }
+    }
+
+    fn complex(&self) -> CMatrix {
+        match self {
+            Value::Cx(c) => c.clone(),
+            other => CMatrix::from_real(other.matrix()),
+        }
+    }
+
+    /// The real part (or the matrix itself for real values).
     fn matrix(&self) -> Matrix {
         match self {
             Value::Num(m) => m.clone(),
+            Value::Cx(c) => c.re.clone(),
             Value::Str(s) => rustmatic::row(s.chars().map(|c| c as u32 as f64).collect()),
         }
     }
@@ -45,6 +73,7 @@ impl Value {
         match self {
             Value::Str(s) => Ok(s.clone()),
             Value::Num(m) => Ok(m.iter().map(|&c| char::from_u32(c as u32).unwrap_or('?')).collect()),
+            Value::Cx(_) => Err(ScriptError::runtime("complex values cannot be used as text")),
         }
     }
 }
@@ -106,6 +135,7 @@ impl Interpreter {
             .map(|(k, val)| {
                 let desc = match val {
                     Value::Num(m) => format!("{}x{} double", m.nrows(), m.ncols()),
+                    Value::Cx(c) => format!("{}x{} complex", c.dim().0, c.dim().1),
                     Value::Str(s) => format!("1x{} char", s.chars().count()),
                 };
                 (k.clone(), desc)
@@ -160,12 +190,16 @@ impl Interpreter {
     }
 
     fn truthy(&self, v: &Value) -> bool {
-        rustmatic::is_true(&v.matrix())
+        match v {
+            Value::Cx(c) => rustmatic::is_true(&c.nonzero()),
+            other => rustmatic::is_true(&other.matrix()),
+        }
     }
 
     fn print_var(&mut self, name: &str) -> RResult<()> {
         let text = match self.lookup(name) {
             Some(Value::Num(m)) => format::display_matrix(name, m),
+            Some(Value::Cx(c)) => format::display_cmatrix(name, c),
             Some(Value::Str(s)) => format!("{name} = {s}\n"),
             None => return Ok(()),
         };
@@ -233,10 +267,15 @@ impl Interpreter {
                 let r = self.eval(range)?;
                 let is_str = matches!(r, Value::Str(_));
                 let m = r.matrix();
+                let im = if let Value::Cx(c) = &r { Some(c.im.clone()) } else { None };
                 let cols = if m.is_empty() { 0 } else { m.ncols() };
                 for j in 0..cols {
                     let col = rustmatic::column(&m, j);
-                    let v = if is_str { Value::Str(Value::Num(col).text()?) } else { Value::Num(col) };
+                    let v = match &im {
+                        Some(im) => Value::from_complex(CMatrix { re: col, im: rustmatic::column(im, j) }),
+                        None if is_str => Value::Str(Value::Num(col).text()?),
+                        None => Value::Num(col),
+                    };
                     self.assign(var, v)?;
                     match self.exec_block(body)? {
                         Flow::Break => break,
@@ -304,6 +343,7 @@ impl Interpreter {
         if let Some(v) = self.lookup(name) {
             let shown = match v {
                 Value::Num(m) => format::display_matrix(name, m),
+                Value::Cx(c) => format::display_cmatrix(name, c),
                 Value::Str(s) => format!("{name} = {s}\n"),
             };
             return Ok(format!("{name} is a variable\n\n{shown}\n"));
@@ -328,6 +368,12 @@ impl Interpreter {
         let base_m = base.matrix();
         let idx_vals = self.eval_indices(indices, &base_m)?;
         let args: Vec<Arg> = idx_vals.iter().map(|v| v.as_ref().map_or(Arg::All, Arg::Val)).collect();
+        if matches!(base, Value::Cx(_)) || matches!(value, Value::Cx(_)) {
+            let (b, v) = (base.complex(), value.complex());
+            let (re, im) = (index::set(&b.re, &args, &v.re)?, index::set(&b.im, &args, &v.im)?);
+            self.vars().insert(target.name.clone(), Value::from_complex(CMatrix { re, im }));
+            return Ok(());
+        }
         let result = index::set(&base_m, &args, &value.matrix())?;
         let new = if base_is_str && matches!(value, Value::Str(_)) { Value::Str(Value::Num(result).text()?) } else { Value::Num(result) };
         self.vars().insert(target.name.clone(), new);
@@ -387,6 +433,9 @@ impl Interpreter {
         let m = v.matrix();
         let idx = self.eval_indices(args, &m)?;
         let a: Vec<Arg> = idx.iter().map(|v| v.as_ref().map_or(Arg::All, Arg::Val)).collect();
+        if let Value::Cx(c) = v {
+            return Ok(Value::from_complex(CMatrix { re: index::get(&c.re, &a)?, im: index::get(&c.im, &a)? }));
+        }
         let r = index::get(&m, &a)?;
         Ok(if matches!(v, Value::Str(_)) { Value::Str(Value::Num(r).text()?) } else { Value::Num(r) })
     }
@@ -394,11 +443,20 @@ impl Interpreter {
     fn eval_single(&mut self, e: &Expr) -> RResult<Value> {
         Ok(match e {
             Expr::Num(n) => Value::num(*n),
+            Expr::Imag(n) => Value::Cx(CMatrix::scalar(0.0, *n)),
             Expr::Str(s) => Value::Str(s.clone()),
             Expr::Colon => Value::Str(":".into()),
             Expr::End => return Err(ScriptError::runtime("'end': nonconformant arguments")),
             Expr::Unary(op, inner) => {
-                let m = self.eval(inner)?.matrix();
+                let v = self.eval(inner)?;
+                if let Value::Cx(c) = &v {
+                    return Ok(match op {
+                        UnOp::Neg => Value::Cx(c.neg()),
+                        UnOp::Plus => v,
+                        UnOp::Not => Value::Num(ops::not(&c.nonzero())),
+                    });
+                }
+                let m = v.matrix();
                 Value::Num(match op {
                     UnOp::Neg => ops::neg(&m),
                     UnOp::Plus => m,
@@ -424,10 +482,13 @@ impl Interpreter {
                         )));
                     }
                 }
+                if matches!(av, Value::Cx(_)) || matches!(bv, Value::Cx(_)) || needs_complex(*op, &av.matrix(), &bv.matrix()) {
+                    return complex_binary(*op, &av.complex(), &bv.complex());
+                }
                 Value::Num(binary(*op, &av.matrix(), &bv.matrix())?)
             }
-            Expr::Transpose(inner) => match self.eval(inner)? {
-                Value::Num(m) => Value::Num(ops::transpose(&m)),
+            Expr::Transpose(inner, conj) => match self.eval(inner)? {
+                Value::Cx(c) => Value::Cx(if *conj { c.ctranspose() } else { c.transpose() }),
                 s => Value::Num(ops::transpose(&s.matrix())),
             },
             Expr::Range(a, step, b) => {
@@ -459,6 +520,13 @@ impl Interpreter {
             let parts = row_vals.into_iter().flatten().map(|v| v.text()).collect::<RResult<Vec<_>>>()?;
             return Ok(Value::Str(parts.concat()));
         }
+        if row_vals.iter().flatten().any(|v| matches!(v, Value::Cx(_))) {
+            let rows_c: Vec<CMatrix> = row_vals
+                .iter()
+                .map(|r| cx::cat(&r.iter().map(Value::complex).collect::<Vec<_>>(), true))
+                .collect::<Result<_, _>>()?;
+            return Ok(Value::from_complex(cx::cat(&rows_c, false)?));
+        }
         let rows_m: Vec<Matrix> = row_vals
             .iter()
             .map(|r| rustmatic::hcat(&r.iter().map(Value::matrix).collect::<Vec<_>>()))
@@ -474,7 +542,7 @@ fn substitute_end(e: &Expr, end: f64, is_var: &dyn Fn(&str) -> bool) -> Expr {
         Expr::End => Expr::Num(end),
         Expr::Unary(o, a) => Expr::Unary(*o, sub(a)),
         Expr::Binary(o, a, b) => Expr::Binary(*o, sub(a), sub(b)),
-        Expr::Transpose(a) => Expr::Transpose(sub(a)),
+        Expr::Transpose(a, c) => Expr::Transpose(sub(a), *c),
         Expr::Range(a, s, b) => Expr::Range(sub(a), s.as_ref().map(|s| sub(s)), sub(b)),
         Expr::Index(base, args) if !matches!(&**base, Expr::Ident(n) if is_var(n)) => {
             Expr::Index(sub(base), args.iter().map(|a| substitute_end(a, end, is_var)).collect())
@@ -507,7 +575,58 @@ fn binary(op: BinOp, a: &Matrix, b: &Matrix) -> RResult<Matrix> {
     })
 }
 
+/// Real operands that still produce a complex result (negative base with a fractional exponent).
+fn needs_complex(op: BinOp, a: &Matrix, b: &Matrix) -> bool {
+    matches!(op, BinOp::EPow | BinOp::Pow) && a.len() == 1 && a.iter().any(|&x| x < 0.0) && b.iter().any(|x| x.fract() != 0.0)
+}
+
+fn complex_binary(op: BinOp, a: &CMatrix, b: &CMatrix) -> RResult<Value> {
+    let real = |m: Matrix| Ok(Value::Num(m));
+    let nonzero = |c: &CMatrix| c.nonzero();
+    let by_abs = |f: fn(&Matrix, &Matrix) -> rustmatic::Result<Matrix>| f(&a.abs(), &b.abs());
+    let scalar_only = |what: &str| ScriptError::runtime(format!("operator {what}: only scalar complex operands are supported"));
+    let c = match op {
+        BinOp::Add => cx::add(a, b)?,
+        BinOp::Sub => cx::sub(a, b)?,
+        BinOp::Mul => cx::mul(a, b)?,
+        BinOp::EMul => cx::emul(a, b)?,
+        BinOp::EDiv => cx::ediv(a, b)?,
+        BinOp::Div if b.re.len() == 1 => cx::ediv(a, b)?,
+        BinOp::LDiv if a.re.len() == 1 => cx::ediv(b, a)?,
+        BinOp::ELDiv => cx::ediv(b, a)?,
+        BinOp::EPow => a.epow(b)?,
+        BinOp::Pow if a.re.len() == 1 && b.re.len() == 1 => a.epow(b)?,
+        BinOp::Pow if b.re.len() == 1 && b.im[[0, 0]] == 0.0 && b.re[[0, 0]].fract() == 0.0 && b.re[[0, 0]] >= 0.0 && a.dim().0 == a.dim().1 => {
+            let mut result = CMatrix::from_real(Matrix::eye(a.dim().0));
+            for _ in 0..b.re[[0, 0]] as usize {
+                result = cx::mul(&result, a)?;
+            }
+            result
+        }
+        BinOp::Div => return Err(scalar_only("/")),
+        BinOp::LDiv => return Err(scalar_only("\\")),
+        BinOp::Pow => return Err(scalar_only("^")),
+        BinOp::Eq => return real(cx::eq(a, b, false)?),
+        BinOp::Ne => return real(cx::eq(a, b, true)?),
+        BinOp::Lt => return real(by_abs(ops::lt)?),
+        BinOp::Le => return real(by_abs(ops::le)?),
+        BinOp::Gt => return real(by_abs(ops::gt)?),
+        BinOp::Ge => return real(by_abs(ops::ge)?),
+        BinOp::And | BinOp::AndAnd => return real(ops::and(&nonzero(a), &nonzero(b))?),
+        BinOp::Or | BinOp::OrOr => return real(ops::or(&nonzero(a), &nonzero(b))?),
+    };
+    Ok(Value::from_complex(c))
+}
+
 const MAX_DEPTH: usize = 256;
+
+fn builtin_len(m: &Matrix, fname: &str) -> RResult<usize> {
+    let v = rustmatic::as_scalar(m)?;
+    if v < 0.0 || v.fract() != 0.0 {
+        return Err(ScriptError::runtime(format!("{fname}: N must be a non-negative integer")));
+    }
+    Ok(v as usize)
+}
 
 fn text_of(args: &[Value], i: usize, fname: &str) -> RResult<String> {
     args.get(i).ok_or_else(|| ScriptError::runtime(format!("Invalid call to {fname}")))?.text()
@@ -518,6 +637,7 @@ fn fmt_args(args: &[Value]) -> Vec<FmtArg> {
         .flat_map(|a| match a {
             Value::Str(s) => vec![FmtArg::Str(s.clone())],
             Value::Num(m) => format::matrix_args(m),
+            Value::Cx(c) => format::cmatrix_args(c),
         })
         .collect()
 }
@@ -527,14 +647,24 @@ fn is_spec(s: &str) -> bool {
 }
 
 fn num2str(v: &Value, extra: Option<&Value>) -> RResult<String> {
-    let m = match v {
-        Value::Str(s) => return Ok(s.clone()),
-        Value::Num(m) => m,
-    };
+    match v {
+        Value::Str(s) => Ok(s.clone()),
+        Value::Num(m) => num2str_real(m, extra),
+        Value::Cx(c) if c.re.len() == 1 => {
+            let (r, i) = (c.re[[0, 0]], c.im[[0, 0]]);
+            let sign = if i.is_sign_negative() { '-' } else { '+' };
+            Ok(format!("{}{sign}{}i", num2str_real(&rustmatic::scalar(r), extra)?, num2str_real(&rustmatic::scalar(i.abs()), extra)?))
+        }
+        Value::Cx(_) => Err(ScriptError::runtime("num2str: only scalar complex values are supported")),
+    }
+}
+
+fn num2str_real(m: &Matrix, extra: Option<&Value>) -> RResult<String> {
     let one = |x: f64| -> String {
         match extra {
             Some(Value::Str(f)) => format::sprintf(f, &[FmtArg::Num(x)]),
             Some(Value::Num(p)) => format::fmt_g(x, p.iter().next().copied().unwrap_or(5.0) as usize, false),
+            Some(Value::Cx(_)) => format::fmt_g(x, 5, false),
             None if x.fract() == 0.0 && x.is_finite() => format!("{}", x as i64),
             None if !x.is_finite() => format::fmt_g(x, 5, false),
             None => {
@@ -565,6 +695,9 @@ impl Interpreter {
         if let Some(f) = self.functions.get(name).cloned() {
             return self.call_user(&f, args, nargout);
         }
+        if let Some(r) = self.call_complex(name, &args, nargout)? {
+            return Ok(r);
+        }
         if let Some(r) = self.call_builtin(name, &args, nargout)? {
             return Ok(r);
         }
@@ -573,6 +706,92 @@ impl Interpreter {
             Some(vals) => Ok(vals.into_iter().map(Value::Num).collect()),
             None => Err(ScriptError::runtime(format!("'{name}' undefined"))),
         }
+    }
+
+    /// Builtins that produce or consume complex values. Returns `None` when `name` is handled elsewhere.
+    fn call_complex(&mut self, name: &str, args: &[Value], nargout: usize) -> RResult<Option<Vec<Value>>> {
+        let any_cx = args.iter().any(|a| matches!(a, Value::Cx(_)));
+        let first = args.first();
+        let one = |v: Value| Ok(Some(vec![v]));
+        let real = |m: Matrix| Ok(Some(vec![Value::Num(m)]));
+        let bad = |what: &str| ScriptError::runtime(format!("Invalid call to {what}"));
+        match name {
+            "i" | "j" | "I" | "J" if args.is_empty() => return one(Value::Cx(CMatrix::scalar(0.0, 1.0))),
+            "fft" | "ifft" => {
+                let x = first.ok_or_else(|| bad(name))?.complex();
+                let n = match args.get(1) {
+                    Some(v) => Some(builtin_len(&v.matrix(), name)?),
+                    None => None,
+                };
+                let r = if name == "fft" { rustmatic::fft::fft(&x, n)? } else { rustmatic::fft::ifft(&x, n)? };
+                return one(Value::from_complex(r));
+            }
+            "complex" => {
+                let (a, b) = (args.first().ok_or_else(|| bad(name))?, args.get(1));
+                let c = match b {
+                    Some(b) => CMatrix::new(a.matrix(), b.matrix())?,
+                    None => a.complex(),
+                };
+                // complex() keeps the complex type even when the imaginary part is zero in Octave; narrowing is the closest we get.
+                return one(Value::from_complex(c));
+            }
+            "real" | "imag" | "conj" | "angle" | "arg" | "iscomplex" => {
+                let v = first.ok_or_else(|| bad(name))?;
+                let c = v.complex();
+                return match name {
+                    "real" => real(c.re),
+                    "imag" => real(c.im),
+                    "conj" => one(Value::from_complex(c.conj())),
+                    "iscomplex" => real(ops::from_bool(matches!(v, Value::Cx(_)))),
+                    _ => real(c.angle()),
+                };
+            }
+            "isreal" if matches!(first, Some(Value::Cx(_))) => return real(ops::from_bool(false)),
+            "isnumeric" if matches!(first, Some(Value::Cx(_))) => return real(ops::from_bool(true)),
+            "double" if matches!(first, Some(Value::Cx(_))) => return one(args[0].clone()),
+            "abs" if any_cx => return real(args[0].complex().abs()),
+            "exp" | "log" | "sqrt" => {
+                let Some(v) = first else { return Ok(None) };
+                let c = v.complex();
+                let negative = matches!(v, Value::Num(m) if (name == "sqrt" && m.iter().any(|&x| x < 0.0)) || (name == "log" && m.iter().any(|&x| x < 0.0)));
+                if matches!(v, Value::Cx(_)) || negative {
+                    let r = match name {
+                        "exp" => c.exp(),
+                        "log" => c.log(),
+                        _ => c.sqrt(),
+                    };
+                    return one(Value::from_complex(r));
+                }
+                return Ok(None);
+            }
+            _ => {}
+        }
+        if !matches!(first, Some(Value::Cx(_))) {
+            if any_cx && !matches!(name, "plot" | "scatter" | "bar" | "printf" | "fprintf" | "sprintf" | "disp" | "display" | "fdisp" | "num2str" | "int2str" | "mat2str" | "isnumeric" | "isreal" | "ischar" | "islogical" | "iscell" | "isstruct" | "error" | "warning") {
+                return Err(ScriptError::runtime(format!("{name}: complex arguments are not supported")));
+            }
+            return Ok(None);
+        }
+        let c = args[0].complex();
+        if SHAPE.contains(&name) {
+            let mut a: Vec<Matrix> = vec![c.re];
+            a.extend(args[1..].iter().map(Value::matrix));
+            return Ok(builtin::call(name, &a, nargout)?.map(|v| v.into_iter().map(Value::Num).collect()));
+        }
+        if LINEAR.contains(&name) && args[1..].iter().all(|a| matches!(a, Value::Num(_))) {
+            let rest: Vec<Matrix> = args[1..].iter().map(Value::matrix).collect();
+            let part = |m: Matrix| -> RResult<Matrix> {
+                let mut a = vec![m];
+                a.extend(rest.iter().cloned());
+                let mut r = builtin::call(name, &a, 1)?.ok_or_else(|| ScriptError::runtime(format!("'{name}' undefined")))?;
+                Ok(r.remove(0))
+            };
+            return one(Value::from_complex(CMatrix { re: part(c.re)?, im: part(c.im)? }));
+        }
+        if matches!(name, "plot" | "scatter" | "bar" | "printf" | "fprintf" | "sprintf" | "disp" | "display" | "fdisp" | "num2str" | "int2str" | "mat2str" | "isnumeric" | "isreal" | "ischar" | "islogical" | "iscell" | "isstruct" | "error" | "warning" | "double") {
+            return Ok(None);
+        }
+        Err(ScriptError::runtime(format!("{name}: complex arguments are not supported")))
     }
 
     fn call_user(&mut self, f: &FuncDef, args: Vec<Value>, nargout: usize) -> RResult<Vec<Value>> {
@@ -632,6 +851,7 @@ impl Interpreter {
                 let text = match &args[0] {
                     Value::Str(s) => format!("{s}\n"),
                     Value::Num(m) => format::disp_matrix(m),
+                    Value::Cx(c) => format::disp_cmatrix(c),
                 };
                 self.write(&text)?;
                 none
@@ -644,11 +864,12 @@ impl Interpreter {
                 }
                 Self::ensure_nonempty(rest, name)?;
                 let text = match name {
-                    "fdisp" => match &rest[0] { Value::Str(s) => format!("{s}\n"), Value::Num(m) => format::disp_matrix(m) },
+                    "fdisp" => match &rest[0] { Value::Str(s) => format!("{s}\n"), Value::Num(m) => format::disp_matrix(m), Value::Cx(c) => format::disp_cmatrix(c) },
                     "puts" | "fputs" => rest[0].text()?,
                     _ => match &rest[0] {
                         Value::Str(f) => format::sprintf(f, &fmt_args(&rest[1..])),
                         Value::Num(m) => format::sprintf("%g\n", &format::matrix_args(m)),
+                        Value::Cx(c) => format::sprintf("%g\n", &format::cmatrix_args(c)),
                     },
                 };
                 if fid == 2.0 { eprint!("{text}"); } else { self.write(&text)?; }
@@ -703,7 +924,25 @@ impl Interpreter {
                 if nargout > 0 { one(Value::num(secs)) } else { self.write(&format!("Elapsed time is {secs:.4} seconds\n"))?; none }
             }
             "time" | "now" => one(Value::num(std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0.0, |d| d.as_secs_f64()))),
-            "clc" | "more" | "format" | "fflush" | "fclose" | "pause" | "drawnow" | "axis" | "subplot" | "xlim" | "ylim" | "pkg" | "clear" | "close" => none,
+            "clc" | "more" | "format" | "fflush" | "fclose" | "pause" | "drawnow" | "axis" | "pkg" | "clear" | "close" => none,
+            "subplot" => {
+                // Accepts subplot(r, c, k) and the compact subplot(rck) form.
+                let nums: Vec<f64> = args.iter().map(|a| rustmatic::as_scalar(&a.matrix())).collect::<Result<_, _>>()?;
+                let (r, c, k) = match nums[..] {
+                    [r, c, k] => (r, c, k),
+                    [v] if (111.0..=999.0).contains(&v) => ((v / 100.0).floor(), ((v / 10.0).floor() % 10.0), v % 10.0),
+                    _ => return Err(ScriptError::runtime("Invalid call to subplot")),
+                };
+                plot::subplot(r as usize, c as usize, k as usize)?;
+                none
+            }
+            "xlim" | "ylim" => {
+                let m = args.first().map(Value::matrix).filter(|m| m.len() == 2);
+                let Some(m) = m else { return Err(ScriptError::runtime(format!("{name}: limits must be a 2-element vector"))) };
+                let (lo, hi) = (m.iter().next().copied().unwrap(), m.iter().nth(1).copied().unwrap());
+                if name == "xlim" { plot::xlim(lo, hi) } else { plot::ylim(lo, hi) }
+                none
+            }
             "stdout" => one(Value::num(1.0)),
             "stderr" => one(Value::num(2.0)),
             "gcf" | "gca" => one(Value::num(1.0)),
@@ -766,6 +1005,19 @@ impl Interpreter {
     }
 
     fn plot_call(&mut self, name: &str, args: &[Value]) -> RResult<()> {
+        // plot(z) for complex z draws imag(z) against real(z); otherwise only real parts are plotted.
+        let mut expanded = Vec::with_capacity(args.len());
+        for (k, a) in args.iter().enumerate() {
+            match a {
+                Value::Cx(c) if (k == 0 || matches!(args[k - 1], Value::Str(_))) && !matches!(args.get(k + 1), Some(Value::Num(_) | Value::Cx(_))) => {
+                    expanded.push(Value::Num(c.re.clone()));
+                    expanded.push(Value::Num(c.im.clone()));
+                }
+                Value::Cx(c) => expanded.push(Value::Num(c.re.clone())),
+                other => expanded.push(other.clone()),
+            }
+        }
+        let args = &expanded[..];
         let mut i = 0;
         while i < args.len() {
             let Value::Num(first) = &args[i] else { break };

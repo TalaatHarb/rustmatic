@@ -16,6 +16,8 @@ pub enum UnOp {
 #[derive(Debug, Clone, PartialEq)]
 pub enum Expr {
     Num(f64),
+    /// Imaginary literal `<n>i`.
+    Imag(f64),
     Str(String),
     Ident(String),
     /// Bare `:` inside an index.
@@ -24,7 +26,8 @@ pub enum Expr {
     End,
     Unary(UnOp, Box<Expr>),
     Binary(BinOp, Box<Expr>, Box<Expr>),
-    Transpose(Box<Expr>),
+    /// Transpose; the flag is true for the conjugate transpose `'` and false for `.'`.
+    Transpose(Box<Expr>, bool),
     Range(Box<Expr>, Option<Box<Expr>>, Box<Expr>),
     /// `f(args)` or `a(idx)`.
     Index(Box<Expr>, Vec<Expr>),

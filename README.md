@@ -21,6 +21,9 @@ Rules of thumb:
 
 - I/O: `disp`, `printf`, `fprintf`, `sprintf`, `input`, `num2str`, `mat2str`, `error`, `warning`; auto-display of unsuppressed expressions in Octave format.
 - Control flow: `if/elseif/else`, `while`, `do ... until`, `for`, `switch`, `break/continue/return`, `try/catch`, user functions (also in sibling `.m` files), `+=`, `x++`.
+- Complex numbers: literals `3+4i`, `i`/`j`, `complex real imag conj abs angle`, complex arithmetic (`+ - * / .^ '` and `.'`), `exp log sqrt` (negative reals give complex results), indexing, concatenation and display; results narrow to real when every imaginary part is zero. Not supported by the transpiler.
+- Signal processing: `fft(x[, n])`, `ifft(x[, n])` (complex results as in Octave), `fftfreq rfftfreq timevec fftshift ifftshift nextpow2`.
+- Plotting extras: `subplot(r, c, k)`, `xlim`/`ylim`, and several series per graph (`plot(x, y1, 'r', x, y2, 'b')` or `hold on`).
 - Math: arithmetic with broadcasting, `* / \ ^` matrix ops, elementwise ops, comparisons, logic, `zeros ones eye rand linspace magic`, `size reshape repmat diag`, `sum prod mean median std var min max sort find cumsum`, `det inv trace norm dot cross`, rounding, `mod`, `gcd`, `lcm`, `factorial`, ...
 - Trigonometry: `sin cos tan asin acos atan atan2 sinh cosh tanh`, `pi`.
 - Plotting: `plot scatter bar title xlabel ylabel legend grid hold`, saved as SVG via `print('x.svg')` (or automatically at the end of a CLI run).

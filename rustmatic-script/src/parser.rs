@@ -39,7 +39,7 @@ impl Parser {
     }
     fn describe(&self) -> String {
         match self.peek() {
-            Tok::Num(n) => n.to_string(),
+            Tok::Num(n) | Tok::Imag(n) => n.to_string(),
             Tok::Str(s) | Tok::Ident(s) => s.clone(),
             Tok::Op(o) => o.to_string(),
             Tok::Newline => "newline".into(),
@@ -421,8 +421,9 @@ impl Parser {
                 let args = self.args(")")?;
                 e = Expr::Index(Box::new(e), args);
             } else if self.is_op("'") || self.is_op(".'") {
+                let conj = self.is_op("'");
                 self.next();
-                e = Expr::Transpose(Box::new(e));
+                e = Expr::Transpose(Box::new(e), conj);
             } else if self.is_op(".") && matches!(self.peek_at(1), Tok::Ident(_)) {
                 self.next();
                 e = Expr::Field(Box::new(e), self.ident()?);
@@ -456,6 +457,7 @@ impl Parser {
     fn primary(&mut self) -> PResult<Expr> {
         match self.next() {
             Tok::Num(n) => Ok(Expr::Num(n)),
+            Tok::Imag(n) => Ok(Expr::Imag(n)),
             Tok::Str(s) => Ok(Expr::Str(s)),
             Tok::Ident(n) if n == "end" && self.index_depth > 0 => Ok(Expr::End),
             Tok::Ident(n) => Ok(Expr::Ident(n)),

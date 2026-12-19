@@ -43,7 +43,8 @@ Legend: [x] done, [ ] planned. Optimizations are deliberately deferred.
 
 ## Plotting
 - [x] `plot scatter bar title xlabel ylabel legend grid hold print` (SVG)
-- [ ] `subplot`, `hist`, `semilogx/y`, `loglog`, `errorbar`, `axis`, `xlim/ylim`, `surf`/`contour`
+- [x] `subplot`, `xlim/ylim`
+- [ ] `hist`, `semilogx/y`, `loglog`, `errorbar`, `axis`, `surf`/`contour`
 
 ## Polynomials, interpolation and numerics
 - [ ] `polyfit polyval roots conv deconv`, `interp1`, `cumtrapz`, `fzero`, `quad`, `ode45`

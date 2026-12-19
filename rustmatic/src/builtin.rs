@@ -124,6 +124,18 @@ pub fn call(name: &str, args: &[Matrix], nargout: usize) -> Result<Option<Vec<Ma
                 None => one(crate::range(a, 1.0, b)),
             }
         }
+        "fftfreq" | "rfftfreq" | "timevec" => {
+            need(name, args, 2)?;
+            let (n, fs) = (usize_arg(&args[0], name)?, crate::as_scalar(&args[1])?);
+            one(match name {
+                "fftfreq" => crate::fft::fftfreq(n, fs),
+                "rfftfreq" => crate::fft::onesided_freq(n, fs),
+                _ => crate::fft::timevec(n, fs),
+            })
+        }
+        "fftshift" => { need(name, args, 1)?; one(crate::fft::fftshift(&args[0])) }
+        "ifftshift" => { need(name, args, 1)?; one(crate::fft::ifftshift(&args[0])) }
+        "nextpow2" => { need(name, args, 1)?; one(args[0].mapv(crate::fft::nextpow2)) }
         "numel" => { need(name, args, 1)?; one(scalar(args[0].len() as f64)) }
         "length" => { need(name, args, 1)?; one(scalar(if args[0].is_empty() { 0 } else { args[0].nrows().max(args[0].ncols()) } as f64)) }
         "rows" => { need(name, args, 1)?; one(scalar(args[0].nrows() as f64)) }

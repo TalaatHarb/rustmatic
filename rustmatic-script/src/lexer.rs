@@ -34,6 +34,8 @@ fn leak(s: &str) -> &'static str {
     OPS.iter().chain(SINGLE.iter()).find(|o| **o == s).copied().expect("known operator")
 }
 
+/// Lexes Octave/MATLAB source into tokens while preserving source lines and whitespace
+/// needed to distinguish function calls from matrix literals.
 pub fn tokenize(src: &str) -> Result<Vec<Token>, ScriptError> {
     let mut out: Vec<Token> = vec![];
     let mut brackets: Vec<char> = vec![];

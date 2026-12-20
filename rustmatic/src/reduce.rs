@@ -16,20 +16,24 @@ pub fn along(a: &Matrix, dim: usize, f: impl Fn(&[f64]) -> f64) -> Matrix {
     }
 }
 
+/// Sums entries along a dimension, returning the sum of each column or row.
 pub fn sum(a: &Matrix, dim: usize) -> Matrix {
     if a.is_empty() { return crate::scalar(0.0); }
     along(a, dim, |v| v.iter().sum())
 }
 
+/// Multiplies entries along a dimension, returning the product of each column or row.
 pub fn prod(a: &Matrix, dim: usize) -> Matrix {
     if a.is_empty() { return crate::scalar(1.0); }
     along(a, dim, |v| v.iter().product())
 }
 
+/// Returns the arithmetic mean `sum(v) / n` along each column or row.
 pub fn mean(a: &Matrix, dim: usize) -> Matrix {
     along(a, dim, |v| v.iter().sum::<f64>() / v.len() as f64)
 }
 
+/// Returns the middle value of each sorted column or row; for even lengths it averages the two middle values.
 pub fn median(a: &Matrix, dim: usize) -> Matrix {
     along(a, dim, |v| {
         let mut s = v.to_vec();
@@ -39,6 +43,8 @@ pub fn median(a: &Matrix, dim: usize) -> Matrix {
     })
 }
 
+/// Returns the sample variance along a dimension, dividing by `n - 1`:
+/// `sum((x - mean)^2) / (n - 1)`.
 pub fn var(a: &Matrix, dim: usize) -> Matrix {
     along(a, dim, |v| {
         let n = v.len() as f64;
@@ -48,6 +54,7 @@ pub fn var(a: &Matrix, dim: usize) -> Matrix {
     })
 }
 
+/// Returns the sample standard deviation, the square root of [`var`].
 pub fn std(a: &Matrix, dim: usize) -> Matrix {
     var(a, dim).mapv(f64::sqrt)
 }
@@ -69,6 +76,8 @@ pub fn extreme(a: &Matrix, dim: usize, want_max: bool) -> (Matrix, Matrix) {
     (vals, idx)
 }
 
+/// Applies a binary accumulator down columns or across rows, producing one cumulative result per prefix.
+/// Used for sums and min/max accumulations.
 pub fn cumulative(a: &Matrix, dim: usize, f: impl Fn(f64, f64) -> f64) -> Matrix {
     let mut out = a.clone();
     let (r, c) = a.dim();
@@ -80,10 +89,12 @@ pub fn cumulative(a: &Matrix, dim: usize, f: impl Fn(f64, f64) -> f64) -> Matrix
     out
 }
 
+/// Returns 1 if at least one entry is nonzero in each column or row, otherwise 0.
 pub fn any(a: &Matrix, dim: usize) -> Matrix {
     along(a, dim, |v| v.iter().any(|&x| x != 0.0) as u8 as f64)
 }
 
+/// Returns 1 only if every entry is nonzero in each column or row, otherwise 0.
 pub fn all(a: &Matrix, dim: usize) -> Matrix {
     along(a, dim, |v| v.iter().all(|&x| x != 0.0) as u8 as f64)
 }
@@ -134,6 +145,7 @@ pub fn reshape(a: &Matrix, r: usize, c: usize) -> Result<Matrix> {
     Ok(Matrix::from_shape_vec((c, r), flat).unwrap().t().to_owned())
 }
 
+/// Tiles matrix `a` `m` times vertically and `n` times horizontally.
 pub fn repmat(a: &Matrix, m: usize, n: usize) -> Matrix {
     Matrix::from_shape_fn((a.nrows() * m, a.ncols() * n), |(i, j)| a[[i % a.nrows(), j % a.ncols()]])
 }

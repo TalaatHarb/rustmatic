@@ -26,9 +26,11 @@ pub struct ScriptError {
 }
 
 impl ScriptError {
+    /// Creates a parse error associated with a 1-based source line.
     pub fn parse(line: usize, message: String) -> Self {
         ScriptError { line: Some(line), message }
     }
+    /// Creates a runtime or I/O error without a source line.
     pub fn runtime(message: impl Into<String>) -> Self {
         ScriptError { line: None, message: message.into() }
     }

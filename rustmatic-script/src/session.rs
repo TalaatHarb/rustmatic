@@ -27,6 +27,7 @@ pub struct Session {
 }
 
 impl Session {
+    /// Starts a persistent interpreter worker on a dedicated large stack.
     pub fn new() -> Self {
         let (tx, rx): (Sender<(String, Sender<Report>)>, Receiver<_>) = mpsc::channel();
         let worker = std::thread::Builder::new()

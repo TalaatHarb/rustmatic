@@ -1,0 +1,99 @@
+# Rustmatic repository guidance
+
+## Build and test
+
+- Rust 1.85+ and edition 2024 are required.
+- Run `cargo build` and `cargo test` from the workspace root to build and test everything.
+- Build the complete workspace: `cargo build`
+- Run the complete test suite: `cargo test --workspace`
+- CI runs `cargo build --verbose` and `cargo test --verbose` on Ubuntu.
+- Run one crate's tests:
+  - `cargo test -p rustmatic`
+  - `cargo test -p rustmatic-script`
+  - `cargo test -p rustmatic-editor`
+  - `cargo test -p rustmatic-examples`
+- Run one integration test target or named test:
+  - `cargo test -p rustmatic-script --test interpreter output_and_display`
+  - `cargo test -p rustmatic-script --test transpile generates_rust_using_core_functions`
+- The examples runner supports discovery and execution:
+  - `cargo run -p rustmatic-examples -- list`
+  - `cargo run -p rustmatic-examples -- run <name>`
+  - `cargo run -p rustmatic-examples -- transpile <name>`
+- The script CLI supports direct execution and transpilation:
+  - `cargo run -p rustmatic-script -- run path/to/script.m`
+  - `cargo run -p rustmatic-script -- transpile path/to/script.m [output.rs]`
+- The editor entry point is `cargo run -p rustmatic-editor -- [file.m]`.
+
+There is no dedicated repository lint configuration or lint script. Release builds use
+`cargo build --release --target <target> -p rustmatic-script -p rustmatic-editor`.
+
+## Architecture
+
+- The workspace has four crates:
+  - `rustmatic` is the numeric core. Public values are `ndarray::Array2<f64>` under the
+    `Matrix` alias; scalars are 1x1 matrices.
+  - `rustmatic-script` contains lexer, parser, AST, tree-walking interpreter, persistent
+    interpreter sessions, project loading, and Rust transpilation.
+  - `rustmatic-editor` is a ratatui terminal UI that uses a persistent `Session`.
+  - `rustmatic-examples` discovers and runs bundled `.m` scripts and prints generated Rust.
+- `rustmatic/src/builtin.rs` is the shared name-based numeric builtin dispatcher. Core
+  modules separate operations: `ops`, `linalg`, `reduce`, `index`, `fft`, `complex`,
+  `format`, `plot`, `decomp`, and `builtin`.
+- `rustmatic-script/src/ast.rs` is the shared syntax model. `lexer.rs` -> `parser.rs` ->
+  `interp.rs` is the interpretation path; the same AST is consumed by `transpile.rs`.
+- `Session` runs the interpreter on a dedicated large-stack worker thread and keeps
+  variables/functions alive across `exec` calls. Use `with_big_stack`/`STACK_SIZE` for
+  recursive or deep interpreter work instead of running the interpreter directly on a
+  normal thread.
+- `load_project` prepends sibling `.m` files that begin with `function` to the requested
+  main script. This is how multi-file examples such as `scripts/statistics/main.m` work.
+- The interpreter has richer types than the core: `interp::Value` may contain a real matrix,
+  complex matrix, or string. Complex support is implemented separately and narrows to a real
+  matrix when its imaginary parts are zero.
+- The transpiler emits a standalone Rust program and deliberately has a smaller language
+  subset. It does not support complex values, string variables, try/catch, struct fields,
+  or some other interpreter-only constructs; it should report unsupported constructs rather
+  than silently emit incorrect code.
+
+## Repository conventions
+
+- Implement numerical behavior in `rustmatic` first. The interpreter and transpiler should
+  reuse core helpers and builtin dispatch instead of duplicating numeric algorithms.
+- New builtin implementations start in `rustmatic/src/builtin.rs`; interpreter-only I/O or
+  string behavior belongs in `rustmatic-script/src/interp.rs`, and transpiler call emission
+  belongs in `rustmatic-script/src/transpile.rs`.
+- Add a numeric builtin to `rustmatic/src/builtin.rs`. If it requires I/O or script-specific
+  values, also add it to the interpreter and to `rustmatic-script/src/transpile.rs` call
+  emission. Keep the shared AST unchanged unless syntax support is also being added.
+- Script-facing indexing is 1-based; Rust-side `ndarray` indexing remains 0-based. Indexed
+  assignment in `rustmatic/src/index.rs` supports Octave-style growth and deletion.
+- Every feature should have core unit coverage, script/interpreter or transpiler coverage,
+  or an examples-runner assertion where appropriate.
+- Octave truthiness is non-empty and every element non-zero. There is no separate logical
+  type: 0/1 matrices whose length matches an indexed extent act as masks.
+- Core errors use `rustmatic::Error`/`rustmatic::Result` and script errors use
+  `rustmatic_script::ScriptError`. Preserve Octave-style error wording where practical.
+- Add or update tests alongside behavior:
+  - core module unit tests live in `rustmatic/src`;
+  - interpreter/transpiler coverage lives in `rustmatic-script/tests`;
+  - examples are checked by `rustmatic-examples/tests/examples.rs`;
+  - a bundled example should run and, unless it uses intentionally unsupported features,
+    should also transpile.
+- Generated Rust starts with `// Generated by rustmatic-script. Do not edit by hand.` and
+  is the responsibility of `transpile.rs`, not downstream examples or callers.
+- Plot and print behavior writes SVG output; tests and example runners should redirect plots
+  away from the source tree. The CLI runner saves pending figures as `figureN.svg`.
+
+## README feature boundaries
+
+- The script language supports control flow, user functions, matrix operations and indexing,
+  linear algebra, FFT/signals, plotting, formatting/I/O, and complex arithmetic. Preserve
+  these surfaces only within the interpreter/transpiler capabilities documented here and in
+  `README.md`.
+- The current explicit limitations include no separate integer or logical types, no N-D
+  arrays, and no cells, structs, or function handles. 0/1 matrices act as masks by context.
+- The transpiler is intentionally stricter than the interpreter: numeric variables and
+  numeric function behavior are supported, but string variables, complex numbers, try/catch,
+  struct fields, and some interpreter-only builtins are unsupported.
+- Tag pushes matching `v*` trigger `.github/workflows/release.yml`, publishing the script CLI
+  and editor binaries for Linux, Windows, and macOS plus the bundled samples archive.

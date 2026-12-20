@@ -73,6 +73,10 @@ pub fn parse_spec(spec: &str, index: usize) -> (String, Kind) {
 }
 
 impl Figure {
+    /// Adds one or more data series to this figure.
+    ///
+    /// Matrix columns are plotted as separate series. Vectors must have the same length, and
+    /// line specifications may set the series color or scatter-style marker.
     pub fn add(&mut self, x: &Matrix, y: &Matrix, spec: &str, kind: Option<Kind>) -> Result<()> {
         if self.replace_next && !self.hold {
             self.series.clear();
@@ -193,11 +197,17 @@ pub fn bar(x: &Matrix, y: &Matrix) -> Result<()> {
     with(|f| f.add(x, y, "", Some(Kind::Bar)))
 }
 
+/// Sets the figure title.
 pub fn title(t: &str) { with(|f| f.title = t.to_string()) }
+/// Sets the horizontal axis label.
 pub fn xlabel(t: &str) { with(|f| f.xlabel = t.to_string()) }
+/// Sets the vertical axis label.
 pub fn ylabel(t: &str) { with(|f| f.ylabel = t.to_string()) }
+/// Sets legend labels, in the same order as the current series.
 pub fn legend(labels: Vec<String>) { with(|f| f.legend = labels) }
+/// Enables or disables the coordinate grid.
 pub fn grid(on: bool) { with(|f| f.grid = on) }
+/// Enables or disables accumulation of new series on the current figure.
 pub fn hold(on: bool) { with(|f| f.hold = on) }
 
 /// `figure`/`close all`: starts a fresh figure.

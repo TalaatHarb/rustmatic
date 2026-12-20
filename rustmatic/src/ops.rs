@@ -26,21 +26,37 @@ pub fn broadcast(a: &Matrix, b: &Matrix, op: &str, f: impl Fn(f64, f64) -> f64) 
     }))
 }
 
+/// Broadcast elementwise addition, producing `c[i,j] = a[i,j] + b[i,j]`.
 pub fn add(a: &Matrix, b: &Matrix) -> Result<Matrix> { broadcast(a, b, "+", |x, y| x + y) }
+/// Broadcast elementwise subtraction, producing `c[i,j] = a[i,j] - b[i,j]`.
 pub fn sub(a: &Matrix, b: &Matrix) -> Result<Matrix> { broadcast(a, b, "-", |x, y| x - y) }
+/// Broadcast elementwise (Hadamard) multiplication, producing `c[i,j] = a[i,j] * b[i,j]`.
 pub fn emul(a: &Matrix, b: &Matrix) -> Result<Matrix> { broadcast(a, b, ".*", |x, y| x * y) }
+/// Broadcast elementwise division, producing `c[i,j] = a[i,j] / b[i,j]`.
 pub fn ediv(a: &Matrix, b: &Matrix) -> Result<Matrix> { broadcast(a, b, "./", |x, y| x / y) }
+/// Applies elementwise real exponentiation `c[i,j] = a[i,j].powf(b[i,j])`.
 pub fn epow(a: &Matrix, b: &Matrix) -> Result<Matrix> { broadcast(a, b, ".^", f64::powf) }
+/// Returns 1 where corresponding elements are equal and 0 otherwise.
 pub fn eq(a: &Matrix, b: &Matrix) -> Result<Matrix> { broadcast(a, b, "==", |x, y| (x == y) as u8 as f64) }
+/// Returns 1 where corresponding elements differ and 0 otherwise.
 pub fn ne(a: &Matrix, b: &Matrix) -> Result<Matrix> { broadcast(a, b, "!=", |x, y| (x != y) as u8 as f64) }
+/// Returns an elementwise 0/1 result for the strict inequality `a[i,j] < b[i,j]`.
 pub fn lt(a: &Matrix, b: &Matrix) -> Result<Matrix> { broadcast(a, b, "<", |x, y| (x < y) as u8 as f64) }
+/// Returns an elementwise 0/1 result for the inequality `a[i,j] <= b[i,j]`.
 pub fn le(a: &Matrix, b: &Matrix) -> Result<Matrix> { broadcast(a, b, "<=", |x, y| (x <= y) as u8 as f64) }
+/// Returns an elementwise 0/1 result for the strict inequality `a[i,j] > b[i,j]`.
 pub fn gt(a: &Matrix, b: &Matrix) -> Result<Matrix> { broadcast(a, b, ">", |x, y| (x > y) as u8 as f64) }
+/// Returns an elementwise 0/1 result for the inequality `a[i,j] >= b[i,j]`.
 pub fn ge(a: &Matrix, b: &Matrix) -> Result<Matrix> { broadcast(a, b, ">=", |x, y| (x >= y) as u8 as f64) }
+/// Applies elementwise logical AND; a nonzero value is treated as true.
 pub fn and(a: &Matrix, b: &Matrix) -> Result<Matrix> { broadcast(a, b, "&", |x, y| (x != 0.0 && y != 0.0) as u8 as f64) }
+/// Applies elementwise logical OR; a nonzero value is treated as true.
 pub fn or(a: &Matrix, b: &Matrix) -> Result<Matrix> { broadcast(a, b, "|", |x, y| (x != 0.0 || y != 0.0) as u8 as f64) }
+/// Applies elementwise logical negation: 1 for zero and 0 for nonzero.
 pub fn not(a: &Matrix) -> Matrix { a.mapv(|x| (x == 0.0) as u8 as f64) }
+/// Negates every matrix entry.
 pub fn neg(a: &Matrix) -> Matrix { a.mapv(|x| -x) }
+/// Returns the plain transpose `A^T`, swapping rows and columns.
 pub fn transpose(a: &Matrix) -> Matrix { a.t().to_owned() }
 
 /// Octave `mod`: result has the sign of the divisor.
@@ -185,10 +201,12 @@ pub fn gcd(a: f64, b: f64) -> f64 {
     a
 }
 
+/// Returns the least common multiple `|a*b| / gcd(a,b)`, or zero if either input is zero.
 pub fn lcm(a: f64, b: f64) -> f64 {
     if a == 0.0 || b == 0.0 { 0.0 } else { (a * b).abs() / gcd(a, b) }
 }
 
+/// Returns whether a finite, integral `n >= 2` has no divisors other than 1 and itself.
 pub fn is_prime(n: f64) -> bool {
     if n < 2.0 || n.fract() != 0.0 {
         return false;

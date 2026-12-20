@@ -9,7 +9,8 @@ fn square(a: &Matrix, what: &str) -> Result<usize> {
     Ok(a.nrows())
 }
 
-/// Determinant.
+/// Returns the determinant of a square matrix, the signed volume scaling factor of the linear
+/// map represented by `a`. A determinant of zero means the matrix is singular.
 pub fn det(a: &Matrix) -> Result<f64> {
     let n = square(a, "det")?;
     let mut m = a.clone();
@@ -37,7 +38,7 @@ pub fn det(a: &Matrix) -> Result<f64> {
     Ok(d)
 }
 
-/// Solves `a * x = b` for square `a`.
+/// Solves the square linear system `a * x = b` using partial-pivoted elimination.
 pub fn solve(a: &Matrix, b: &Matrix) -> Result<Matrix> {
     let n = square(a, "operator \\")?;
     if b.nrows() != n {
@@ -80,23 +81,25 @@ pub fn solve(a: &Matrix, b: &Matrix) -> Result<Matrix> {
     Ok(x)
 }
 
-/// Matrix inverse.
+/// Returns `a^-1`, the unique matrix satisfying `a * a^-1 = a^-1 * a = I` for nonsingular `a`.
 pub fn inv(a: &Matrix) -> Result<Matrix> {
     let n = square(a, "inverse")?;
     solve(a, &Matrix::eye(n))
 }
 
+/// Returns the sum of the diagonal entries, `trace(A) = sum(A[i,i])`.
 pub fn trace(a: &Matrix) -> Result<f64> {
     let n = square(a, "trace")?;
     Ok((0..n).map(|i| a[[i, i]]).sum())
 }
 
-/// Euclidean norm for vectors, Frobenius norm for matrices.
+/// Returns the vector Euclidean norm or matrix Frobenius norm:
+/// `sqrt(sum(|x|^2))` over all entries.
 pub fn norm(a: &Matrix) -> f64 {
     a.iter().map(|x| x * x).sum::<f64>().sqrt()
 }
 
-/// Dot product of two equally sized vectors.
+/// Returns the inner product `sum(a[i] * b[i])` of two equally sized vectors.
 pub fn dot(a: &Matrix, b: &Matrix) -> Result<f64> {
     if a.len() != b.len() {
         return Err(Error::new("dot: sizes of X and Y must match"));
@@ -104,7 +107,8 @@ pub fn dot(a: &Matrix, b: &Matrix) -> Result<f64> {
     Ok(a.iter().zip(b.iter()).map(|(x, y)| x * y).sum())
 }
 
-/// Cross product of two 3-element vectors (result keeps the shape of `a`).
+/// Returns the 3-D cross product `a x b`. The result is perpendicular to both inputs and has
+/// magnitude `|a||b|sin(theta)`.
 pub fn cross(a: &Matrix, b: &Matrix) -> Result<Matrix> {
     if a.len() != 3 || b.len() != 3 {
         return Err(Error::new("cross: both X and Y must have 3 elements"));

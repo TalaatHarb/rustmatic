@@ -6,6 +6,8 @@ use crate::lexer::{Tok, Token, tokenize};
 
 const COMMANDS: [&str; 14] = ["hold", "close", "clear", "clc", "format", "more", "pkg", "grid", "axis", "type", "who", "whos", "exist", "clearvars"];
 
+/// Parses source text into the shared [`ast`] representation used by the interpreter and
+/// transpiler, returning a source-positioned [`ScriptError`] on syntax failure.
 pub fn parse(src: &str) -> Result<Vec<Stmt>, ScriptError> {
     let mut p = Parser { toks: tokenize(src)?, pos: 0, index_depth: 0, matrix_depth: 0 };
     let stmts = p.block(&[])?;
@@ -309,6 +311,7 @@ impl Parser {
         Ok(Stmt::Function(FuncDef { name, params, outputs, body, lines: (first, last) }))
     }
 
+    /// Parses an expression at the current token position.
     pub fn expr(&mut self) -> PResult<Expr> {
         self.binary_level(0)
     }

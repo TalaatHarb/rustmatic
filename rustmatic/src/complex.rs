@@ -23,15 +23,18 @@ impl CMatrix {
         }
     }
 
+    /// Constructs a real-only complex matrix with every imaginary entry set to zero.
     pub fn from_real(re: Matrix) -> Self {
         let im = Matrix::zeros(re.dim());
         Self { re, im }
     }
 
+    /// Creates a 1x1 complex scalar `re + im*i`.
     pub fn scalar(re: f64, im: f64) -> Self {
         Self { re: crate::scalar(re), im: crate::scalar(im) }
     }
 
+    /// Returns the matrix dimensions as `(rows, columns)`.
     pub fn dim(&self) -> (usize, usize) {
         self.re.dim()
     }
@@ -51,10 +54,12 @@ impl CMatrix {
         out
     }
 
+    /// Negates the complex value elementwise: `-z = -re - im*i`.
     pub fn neg(&self) -> Self {
         Self { re: ops::neg(&self.re), im: ops::neg(&self.im) }
     }
 
+    /// Computes the complex conjugate `conj(z) = re - im*i`.
     pub fn conj(&self) -> Self {
         Self { re: self.re.clone(), im: ops::neg(&self.im) }
     }
@@ -69,22 +74,28 @@ impl CMatrix {
         self.transpose().conj()
     }
 
+    /// Returns the magnitude `|z| = hypot(re, im)` elementwise.
     pub fn abs(&self) -> Matrix {
         zip(&self.re, &self.im, f64::hypot)
     }
 
+    /// Returns the principal argument `angle(z) = atan2(im, re)` in radians.
     pub fn angle(&self) -> Matrix {
         zip(&self.im, &self.re, f64::atan2)
     }
 
+    /// Applies Euler's formula elementwise: `exp(re + im*i) = exp(re)*(cos(im) + i*sin(im))`.
     pub fn exp(&self) -> Self {
         self.map2(|r, i| (r.exp() * i.cos(), r.exp() * i.sin()))
     }
 
+    /// Applies the principal complex logarithm:
+    /// `log(z) = log(|z|) + i*arg(z)`, with `arg(z) = atan2(im, re)`.
     pub fn log(&self) -> Self {
         self.map2(|r, i| (r.hypot(i).ln(), i.atan2(r)))
     }
 
+    /// Applies the principal square root, satisfying `sqrt(z)^2 = z`.
     pub fn sqrt(&self) -> Self {
         self.map2(|r, i| {
             let m = r.hypot(i);
@@ -137,10 +148,12 @@ impl CMatrix {
     }
 }
 
+/// Adds complex matrices elementwise: `(re1 + re2) + i*(im1 + im2)`.
 pub fn add(a: &CMatrix, b: &CMatrix) -> Result<CMatrix> {
     Ok(CMatrix { re: ops::add(&a.re, &b.re)?, im: ops::add(&a.im, &b.im)? })
 }
 
+/// Subtracts complex matrices elementwise: `(re1 - re2) + i*(im1 - im2)`.
 pub fn sub(a: &CMatrix, b: &CMatrix) -> Result<CMatrix> {
     Ok(CMatrix { re: ops::sub(&a.re, &b.re)?, im: ops::sub(&a.im, &b.im)? })
 }

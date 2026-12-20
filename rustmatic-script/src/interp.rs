@@ -46,6 +46,7 @@ pub enum Value {
 }
 
 impl Value {
+    /// Creates a real 1x1 runtime scalar.
     pub fn num(x: f64) -> Value {
         Value::Num(rustmatic::scalar(x))
     }
@@ -208,6 +209,7 @@ impl Interpreter {
         else { 0.0 }
     }
 
+    /// Parses and executes source text in the current interpreter state.
     pub fn run_source(&mut self, src: &str) -> RResult<()> {
         let program = crate::parse(src)?;
         let lines: Vec<&str> = src.lines().collect();
@@ -468,6 +470,7 @@ impl Interpreter {
         self.eval(&resolved)
     }
 
+    /// Evaluates one expression and returns its first runtime value.
     pub fn eval(&mut self, e: &Expr) -> RResult<Value> {
         let mut vals = self.eval_multi(e, 1)?;
         if vals.is_empty() {

@@ -55,3 +55,310 @@ Legend: [x] implemented, [ ] planned. Checked items describe the supported subse
 
 ## Polynomials, interpolation and numerics
 - [ ] `polyfit polyval roots conv deconv`, `interp1`, `cumtrapz`, `fzero`, `quad`, `ode45`
+
+## Octave mathematical function reference
+
+The following catalog indexes the mathematical and numerical categories of the
+[Octave-Forge core function overview](https://octave.sourceforge.io/octave/overview.html).
+Each function links to its Octave documentation. This reference includes existing
+implementations as well as future work; the checkboxes above describe currently
+supported subsets. A category checkbox below tracks completing and reviewing Octave
+compatibility for the listed functions, not whether any implementation exists.
+Some categories depend on currently unsupported capabilities such as N-D arrays,
+sparse matrices, function handles, or cell arrays.
+
+- [ ] **Bit Manipulations**
+  [`bitset`](https://octave.sourceforge.io/octave/function/bitset.html), [`bitget`](https://octave.sourceforge.io/octave/function/bitget.html), [`bitand`](https://octave.sourceforge.io/octave/function/bitand.html), [`bitor`](https://octave.sourceforge.io/octave/function/bitor.html),
+  [`bitxor`](https://octave.sourceforge.io/octave/function/bitxor.html), [`bitcmp`](https://octave.sourceforge.io/octave/function/bitcmp.html), [`bitshift`](https://octave.sourceforge.io/octave/function/bitshift.html).
+
+- [ ] **Predicates for Numeric Objects**
+  [`isnumeric`](https://octave.sourceforge.io/octave/function/isnumeric.html), [`islogical`](https://octave.sourceforge.io/octave/function/islogical.html), [`isfloat`](https://octave.sourceforge.io/octave/function/isfloat.html), [`isreal`](https://octave.sourceforge.io/octave/function/isreal.html),
+  [`iscomplex`](https://octave.sourceforge.io/octave/function/iscomplex.html), [`ismatrix`](https://octave.sourceforge.io/octave/function/ismatrix.html), [`isvector`](https://octave.sourceforge.io/octave/function/isvector.html), [`isrow`](https://octave.sourceforge.io/octave/function/isrow.html),
+  [`iscolumn`](https://octave.sourceforge.io/octave/function/iscolumn.html), [`isscalar`](https://octave.sourceforge.io/octave/function/isscalar.html), [`issquare`](https://octave.sourceforge.io/octave/function/issquare.html), [`issymmetric`](https://octave.sourceforge.io/octave/function/issymmetric.html),
+  [`ishermitian`](https://octave.sourceforge.io/octave/function/ishermitian.html), [`isdefinite`](https://octave.sourceforge.io/octave/function/isdefinite.html), [`isbanded`](https://octave.sourceforge.io/octave/function/isbanded.html), [`isdiag`](https://octave.sourceforge.io/octave/function/isdiag.html),
+  [`istril`](https://octave.sourceforge.io/octave/function/istril.html), [`istriu`](https://octave.sourceforge.io/octave/function/istriu.html), [`isprime`](https://octave.sourceforge.io/octave/function/isprime.html).
+
+- [ ] **Finding Elements and Checking Conditions**
+  [`any`](https://octave.sourceforge.io/octave/function/any.html), [`all`](https://octave.sourceforge.io/octave/function/all.html), [`xor`](https://octave.sourceforge.io/octave/function/xor.html), [`diff`](https://octave.sourceforge.io/octave/function/diff.html),
+  [`isinf`](https://octave.sourceforge.io/octave/function/isinf.html), [`isnan`](https://octave.sourceforge.io/octave/function/isnan.html), [`isfinite`](https://octave.sourceforge.io/octave/function/isfinite.html), [`common_size`](https://octave.sourceforge.io/octave/function/common_size.html),
+  [`find`](https://octave.sourceforge.io/octave/function/find.html), [`lookup`](https://octave.sourceforge.io/octave/function/lookup.html).
+
+- [ ] **Rearranging Matrices**
+  [`fliplr`](https://octave.sourceforge.io/octave/function/fliplr.html), [`flipud`](https://octave.sourceforge.io/octave/function/flipud.html), [`flip`](https://octave.sourceforge.io/octave/function/flip.html), [`rot90`](https://octave.sourceforge.io/octave/function/rot90.html),
+  [`rotdim`](https://octave.sourceforge.io/octave/function/rotdim.html), [`cat`](https://octave.sourceforge.io/octave/function/cat.html), [`horzcat`](https://octave.sourceforge.io/octave/function/horzcat.html), [`vertcat`](https://octave.sourceforge.io/octave/function/vertcat.html),
+  [`permute`](https://octave.sourceforge.io/octave/function/permute.html), [`ipermute`](https://octave.sourceforge.io/octave/function/ipermute.html), [`reshape`](https://octave.sourceforge.io/octave/function/reshape.html), [`resize`](https://octave.sourceforge.io/octave/function/resize.html),
+  [`circshift`](https://octave.sourceforge.io/octave/function/circshift.html), [`shift`](https://octave.sourceforge.io/octave/function/shift.html), [`shiftdim`](https://octave.sourceforge.io/octave/function/shiftdim.html), [`sort`](https://octave.sourceforge.io/octave/function/sort.html),
+  [`sortrows`](https://octave.sourceforge.io/octave/function/sortrows.html), [`issorted`](https://octave.sourceforge.io/octave/function/issorted.html), [`nth_element`](https://octave.sourceforge.io/octave/function/nth_element.html), [`tril`](https://octave.sourceforge.io/octave/function/tril.html),
+  [`vec`](https://octave.sourceforge.io/octave/function/vec.html), [`vech`](https://octave.sourceforge.io/octave/function/vech.html), [`prepad`](https://octave.sourceforge.io/octave/function/prepad.html), [`postpad`](https://octave.sourceforge.io/octave/function/postpad.html),
+  [`diag`](https://octave.sourceforge.io/octave/function/diag.html), [`blkdiag`](https://octave.sourceforge.io/octave/function/blkdiag.html).
+
+- [ ] **Special Utility Matrices**
+  [`eye`](https://octave.sourceforge.io/octave/function/eye.html), [`ones`](https://octave.sourceforge.io/octave/function/ones.html), [`zeros`](https://octave.sourceforge.io/octave/function/zeros.html), [`repmat`](https://octave.sourceforge.io/octave/function/repmat.html),
+  [`repelems`](https://octave.sourceforge.io/octave/function/repelems.html), [`linspace`](https://octave.sourceforge.io/octave/function/linspace.html), [`logspace`](https://octave.sourceforge.io/octave/function/logspace.html), [`rand`](https://octave.sourceforge.io/octave/function/rand.html),
+  [`randi`](https://octave.sourceforge.io/octave/function/randi.html), [`randn`](https://octave.sourceforge.io/octave/function/randn.html), [`rande`](https://octave.sourceforge.io/octave/function/rande.html), [`randp`](https://octave.sourceforge.io/octave/function/randp.html),
+  [`randg`](https://octave.sourceforge.io/octave/function/randg.html), [`randperm`](https://octave.sourceforge.io/octave/function/randperm.html).
+
+- [ ] **Famous Matrices**
+  [`gallery`](https://octave.sourceforge.io/octave/function/gallery.html), [`hadamard`](https://octave.sourceforge.io/octave/function/hadamard.html), [`hankel`](https://octave.sourceforge.io/octave/function/hankel.html), [`hilb`](https://octave.sourceforge.io/octave/function/hilb.html),
+  [`invhilb`](https://octave.sourceforge.io/octave/function/invhilb.html), [`magic`](https://octave.sourceforge.io/octave/function/magic.html), [`pascal`](https://octave.sourceforge.io/octave/function/pascal.html), [`rosser`](https://octave.sourceforge.io/octave/function/rosser.html),
+  [`toeplitz`](https://octave.sourceforge.io/octave/function/toeplitz.html), [`vander`](https://octave.sourceforge.io/octave/function/vander.html), [`wilkinson`](https://octave.sourceforge.io/octave/function/wilkinson.html).
+
+- [ ] **Exponents and Logarithms**
+  [`exp`](https://octave.sourceforge.io/octave/function/exp.html), [`expm1`](https://octave.sourceforge.io/octave/function/expm1.html), [`log`](https://octave.sourceforge.io/octave/function/log.html), [`reallog`](https://octave.sourceforge.io/octave/function/reallog.html),
+  [`log1p`](https://octave.sourceforge.io/octave/function/log1p.html), [`log10`](https://octave.sourceforge.io/octave/function/log10.html), [`log2`](https://octave.sourceforge.io/octave/function/log2.html), [`pow2`](https://octave.sourceforge.io/octave/function/pow2.html),
+  [`nextpow2`](https://octave.sourceforge.io/octave/function/nextpow2.html), [`realpow`](https://octave.sourceforge.io/octave/function/realpow.html), [`sqrt`](https://octave.sourceforge.io/octave/function/sqrt.html), [`realsqrt`](https://octave.sourceforge.io/octave/function/realsqrt.html),
+  [`cbrt`](https://octave.sourceforge.io/octave/function/cbrt.html), [`nthroot`](https://octave.sourceforge.io/octave/function/nthroot.html).
+
+- [ ] **Complex Arithmetic**
+  [`abs`](https://octave.sourceforge.io/octave/function/abs.html), [`arg`](https://octave.sourceforge.io/octave/function/arg.html), [`conj`](https://octave.sourceforge.io/octave/function/conj.html), [`cplxpair`](https://octave.sourceforge.io/octave/function/cplxpair.html),
+  [`imag`](https://octave.sourceforge.io/octave/function/imag.html), [`real`](https://octave.sourceforge.io/octave/function/real.html).
+
+- [ ] **Trigonometry**
+  [`deg2rad`](https://octave.sourceforge.io/octave/function/deg2rad.html), [`rad2deg`](https://octave.sourceforge.io/octave/function/rad2deg.html), [`sin`](https://octave.sourceforge.io/octave/function/sin.html), [`cos`](https://octave.sourceforge.io/octave/function/cos.html),
+  [`tan`](https://octave.sourceforge.io/octave/function/tan.html), [`sec`](https://octave.sourceforge.io/octave/function/sec.html), [`csc`](https://octave.sourceforge.io/octave/function/csc.html), [`cot`](https://octave.sourceforge.io/octave/function/cot.html),
+  [`asin`](https://octave.sourceforge.io/octave/function/asin.html), [`acos`](https://octave.sourceforge.io/octave/function/acos.html), [`atan`](https://octave.sourceforge.io/octave/function/atan.html), [`asec`](https://octave.sourceforge.io/octave/function/asec.html),
+  [`acsc`](https://octave.sourceforge.io/octave/function/acsc.html), [`acot`](https://octave.sourceforge.io/octave/function/acot.html), [`sinh`](https://octave.sourceforge.io/octave/function/sinh.html), [`cosh`](https://octave.sourceforge.io/octave/function/cosh.html),
+  [`tanh`](https://octave.sourceforge.io/octave/function/tanh.html), [`sech`](https://octave.sourceforge.io/octave/function/sech.html), [`csch`](https://octave.sourceforge.io/octave/function/csch.html), [`coth`](https://octave.sourceforge.io/octave/function/coth.html),
+  [`asinh`](https://octave.sourceforge.io/octave/function/asinh.html), [`acosh`](https://octave.sourceforge.io/octave/function/acosh.html), [`atanh`](https://octave.sourceforge.io/octave/function/atanh.html), [`asech`](https://octave.sourceforge.io/octave/function/asech.html),
+  [`acsch`](https://octave.sourceforge.io/octave/function/acsch.html), [`acoth`](https://octave.sourceforge.io/octave/function/acoth.html), [`atan2`](https://octave.sourceforge.io/octave/function/atan2.html), [`sind`](https://octave.sourceforge.io/octave/function/sind.html),
+  [`cosd`](https://octave.sourceforge.io/octave/function/cosd.html), [`tand`](https://octave.sourceforge.io/octave/function/tand.html), [`secd`](https://octave.sourceforge.io/octave/function/secd.html), [`cscd`](https://octave.sourceforge.io/octave/function/cscd.html),
+  [`cotd`](https://octave.sourceforge.io/octave/function/cotd.html), [`asind`](https://octave.sourceforge.io/octave/function/asind.html), [`acosd`](https://octave.sourceforge.io/octave/function/acosd.html), [`atand`](https://octave.sourceforge.io/octave/function/atand.html),
+  [`atan2d`](https://octave.sourceforge.io/octave/function/atan2d.html), [`asecd`](https://octave.sourceforge.io/octave/function/asecd.html), [`acscd`](https://octave.sourceforge.io/octave/function/acscd.html), [`acotd`](https://octave.sourceforge.io/octave/function/acotd.html).
+
+- [ ] **Sums and Products**
+  [`sum`](https://octave.sourceforge.io/octave/function/sum.html), [`prod`](https://octave.sourceforge.io/octave/function/prod.html), [`cumsum`](https://octave.sourceforge.io/octave/function/cumsum.html), [`cumprod`](https://octave.sourceforge.io/octave/function/cumprod.html),
+  [`sumsq`](https://octave.sourceforge.io/octave/function/sumsq.html).
+
+- [ ] **Utility Functions**
+  [`ceil`](https://octave.sourceforge.io/octave/function/ceil.html), [`fix`](https://octave.sourceforge.io/octave/function/fix.html), [`floor`](https://octave.sourceforge.io/octave/function/floor.html), [`round`](https://octave.sourceforge.io/octave/function/round.html),
+  [`roundb`](https://octave.sourceforge.io/octave/function/roundb.html), [`max`](https://octave.sourceforge.io/octave/function/max.html), [`min`](https://octave.sourceforge.io/octave/function/min.html), [`cummax`](https://octave.sourceforge.io/octave/function/cummax.html),
+  [`cummin`](https://octave.sourceforge.io/octave/function/cummin.html), [`hypot`](https://octave.sourceforge.io/octave/function/hypot.html), [`gradient`](https://octave.sourceforge.io/octave/function/gradient.html), [`dot`](https://octave.sourceforge.io/octave/function/dot.html),
+  [`cross`](https://octave.sourceforge.io/octave/function/cross.html), [`divergence`](https://octave.sourceforge.io/octave/function/divergence.html), [`curl`](https://octave.sourceforge.io/octave/function/curl.html), [`del2`](https://octave.sourceforge.io/octave/function/del2.html),
+  [`factorial`](https://octave.sourceforge.io/octave/function/factorial.html), [`factor`](https://octave.sourceforge.io/octave/function/factor.html), [`gcd`](https://octave.sourceforge.io/octave/function/gcd.html), [`lcm`](https://octave.sourceforge.io/octave/function/lcm.html),
+  [`chop`](https://octave.sourceforge.io/octave/function/chop.html), [`rem`](https://octave.sourceforge.io/octave/function/rem.html), [`mod`](https://octave.sourceforge.io/octave/function/mod.html), [`primes`](https://octave.sourceforge.io/octave/function/primes.html),
+  [`list_primes`](https://octave.sourceforge.io/octave/function/list_primes.html), [`sign`](https://octave.sourceforge.io/octave/function/sign.html), [`signbit`](https://octave.sourceforge.io/octave/function/signbit.html).
+
+- [ ] **Special Functions**
+  [`airy`](https://octave.sourceforge.io/octave/function/airy.html), [`besselj`](https://octave.sourceforge.io/octave/function/besselj.html), [`beta`](https://octave.sourceforge.io/octave/function/beta.html), [`betainc`](https://octave.sourceforge.io/octave/function/betainc.html),
+  [`betaincinv`](https://octave.sourceforge.io/octave/function/betaincinv.html), [`betaln`](https://octave.sourceforge.io/octave/function/betaln.html), [`bincoeff`](https://octave.sourceforge.io/octave/function/bincoeff.html), [`commutation_matrix`](https://octave.sourceforge.io/octave/function/commutation_matrix.html),
+  [`duplication_matrix`](https://octave.sourceforge.io/octave/function/duplication_matrix.html), [`dawson`](https://octave.sourceforge.io/octave/function/dawson.html), [`ellipj`](https://octave.sourceforge.io/octave/function/ellipj.html), [`ellipke`](https://octave.sourceforge.io/octave/function/ellipke.html),
+  [`erf`](https://octave.sourceforge.io/octave/function/erf.html), [`erfc`](https://octave.sourceforge.io/octave/function/erfc.html), [`erfcx`](https://octave.sourceforge.io/octave/function/erfcx.html), [`erfi`](https://octave.sourceforge.io/octave/function/erfi.html),
+  [`erfinv`](https://octave.sourceforge.io/octave/function/erfinv.html), [`erfcinv`](https://octave.sourceforge.io/octave/function/erfcinv.html), [`expint`](https://octave.sourceforge.io/octave/function/expint.html), [`gamma`](https://octave.sourceforge.io/octave/function/gamma.html),
+  [`gammainc`](https://octave.sourceforge.io/octave/function/gammainc.html), [`legendre`](https://octave.sourceforge.io/octave/function/legendre.html), [`lgamma`](https://octave.sourceforge.io/octave/function/lgamma.html), [`psi`](https://octave.sourceforge.io/octave/function/psi.html).
+
+- [ ] **Rational Approximations**
+  [`rat`](https://octave.sourceforge.io/octave/function/rat.html), [`rats`](https://octave.sourceforge.io/octave/function/rats.html).
+
+- [ ] **Coordinate Transformations**
+  [`cart2pol`](https://octave.sourceforge.io/octave/function/cart2pol.html), [`pol2cart`](https://octave.sourceforge.io/octave/function/pol2cart.html), [`cart2sph`](https://octave.sourceforge.io/octave/function/cart2sph.html), [`sph2cart`](https://octave.sourceforge.io/octave/function/sph2cart.html).
+
+- [ ] **Mathematical Constants**
+  [`e`](https://octave.sourceforge.io/octave/function/e.html), [`pi`](https://octave.sourceforge.io/octave/function/pi.html), [`I`](https://octave.sourceforge.io/octave/function/I.html), [`Inf`](https://octave.sourceforge.io/octave/function/Inf.html),
+  [`NaN`](https://octave.sourceforge.io/octave/function/NaN.html), [`eps`](https://octave.sourceforge.io/octave/function/eps.html), [`realmax`](https://octave.sourceforge.io/octave/function/realmax.html), [`realmin`](https://octave.sourceforge.io/octave/function/realmin.html).
+
+- [ ] **Basic Matrix Functions**
+  [`balance`](https://octave.sourceforge.io/octave/function/balance.html), [`bandwidth`](https://octave.sourceforge.io/octave/function/bandwidth.html), [`cond`](https://octave.sourceforge.io/octave/function/cond.html), [`condeig`](https://octave.sourceforge.io/octave/function/condeig.html),
+  [`det`](https://octave.sourceforge.io/octave/function/det.html), [`eig`](https://octave.sourceforge.io/octave/function/eig.html), [`givens`](https://octave.sourceforge.io/octave/function/givens.html), [`planerot`](https://octave.sourceforge.io/octave/function/planerot.html),
+  [`inv`](https://octave.sourceforge.io/octave/function/inv.html), [`linsolve`](https://octave.sourceforge.io/octave/function/linsolve.html), [`matrix_type`](https://octave.sourceforge.io/octave/function/matrix_type.html), [`norm`](https://octave.sourceforge.io/octave/function/norm.html),
+  [`null`](https://octave.sourceforge.io/octave/function/null.html), [`orth`](https://octave.sourceforge.io/octave/function/orth.html), [`mgorth`](https://octave.sourceforge.io/octave/function/mgorth.html), [`pinv`](https://octave.sourceforge.io/octave/function/pinv.html),
+  [`rank`](https://octave.sourceforge.io/octave/function/rank.html), [`rcond`](https://octave.sourceforge.io/octave/function/rcond.html), [`trace`](https://octave.sourceforge.io/octave/function/trace.html), [`rref`](https://octave.sourceforge.io/octave/function/rref.html).
+
+- [ ] **Matrix Factorizations**
+  [`chol`](https://octave.sourceforge.io/octave/function/chol.html), [`cholinv`](https://octave.sourceforge.io/octave/function/cholinv.html), [`chol2inv`](https://octave.sourceforge.io/octave/function/chol2inv.html), [`cholupdate`](https://octave.sourceforge.io/octave/function/cholupdate.html),
+  [`cholinsert`](https://octave.sourceforge.io/octave/function/cholinsert.html), [`choldelete`](https://octave.sourceforge.io/octave/function/choldelete.html), [`cholshift`](https://octave.sourceforge.io/octave/function/cholshift.html), [`hess`](https://octave.sourceforge.io/octave/function/hess.html),
+  [`lu`](https://octave.sourceforge.io/octave/function/lu.html), [`luupdate`](https://octave.sourceforge.io/octave/function/luupdate.html), [`qr`](https://octave.sourceforge.io/octave/function/qr.html), [`qrupdate`](https://octave.sourceforge.io/octave/function/qrupdate.html),
+  [`qrinsert`](https://octave.sourceforge.io/octave/function/qrinsert.html), [`qrdelete`](https://octave.sourceforge.io/octave/function/qrdelete.html), [`qrshift`](https://octave.sourceforge.io/octave/function/qrshift.html), [`qz`](https://octave.sourceforge.io/octave/function/qz.html),
+  [`qzhess`](https://octave.sourceforge.io/octave/function/qzhess.html), [`schur`](https://octave.sourceforge.io/octave/function/schur.html), [`rsf2csf`](https://octave.sourceforge.io/octave/function/rsf2csf.html), [`ordschur`](https://octave.sourceforge.io/octave/function/ordschur.html),
+  [`subspace`](https://octave.sourceforge.io/octave/function/subspace.html), [`svd`](https://octave.sourceforge.io/octave/function/svd.html), [`svd_driver`](https://octave.sourceforge.io/octave/function/svd_driver.html), [`housh`](https://octave.sourceforge.io/octave/function/housh.html),
+  [`krylov`](https://octave.sourceforge.io/octave/function/krylov.html).
+
+- [ ] **Functions of a Matrix**
+  [`expm`](https://octave.sourceforge.io/octave/function/expm.html), [`logm`](https://octave.sourceforge.io/octave/function/logm.html), [`sqrtm`](https://octave.sourceforge.io/octave/function/sqrtm.html), [`kron`](https://octave.sourceforge.io/octave/function/kron.html),
+  [`blkmm`](https://octave.sourceforge.io/octave/function/blkmm.html), [`sylvester`](https://octave.sourceforge.io/octave/function/sylvester.html).
+
+- [ ] **Specialized Solvers**
+  [`bicg`](https://octave.sourceforge.io/octave/function/bicg.html), [`bicgstab`](https://octave.sourceforge.io/octave/function/bicgstab.html), [`cgs`](https://octave.sourceforge.io/octave/function/cgs.html), [`gmres`](https://octave.sourceforge.io/octave/function/gmres.html),
+  [`qmr`](https://octave.sourceforge.io/octave/function/qmr.html).
+
+- [ ] **Basic Vectorization**
+  [`vectorize`](https://octave.sourceforge.io/octave/function/vectorize.html).
+
+- [ ] **Broadcasting**
+  [`bsxfun`](https://octave.sourceforge.io/octave/function/bsxfun.html).
+
+- [ ] **Function Application**
+  [`arrayfun`](https://octave.sourceforge.io/octave/function/arrayfun.html), [`spfun`](https://octave.sourceforge.io/octave/function/spfun.html), [`cellfun`](https://octave.sourceforge.io/octave/function/cellfun.html), [`structfun`](https://octave.sourceforge.io/octave/function/structfun.html).
+
+- [ ] **Accumulation**
+  [`accumarray`](https://octave.sourceforge.io/octave/function/accumarray.html), [`accumdim`](https://octave.sourceforge.io/octave/function/accumdim.html).
+
+- [ ] **Solvers**
+  [`fsolve`](https://octave.sourceforge.io/octave/function/fsolve.html), [`fzero`](https://octave.sourceforge.io/octave/function/fzero.html).
+
+- [ ] **Minimizers**
+  [`fminbnd`](https://octave.sourceforge.io/octave/function/fminbnd.html), [`fminunc`](https://octave.sourceforge.io/octave/function/fminunc.html), [`fminsearch`](https://octave.sourceforge.io/octave/function/fminsearch.html).
+
+- [ ] **Creation and Manipulation of Sparse Matrices**
+  [`spdiags`](https://octave.sourceforge.io/octave/function/spdiags.html), [`speye`](https://octave.sourceforge.io/octave/function/speye.html), [`spones`](https://octave.sourceforge.io/octave/function/spones.html), [`sprand`](https://octave.sourceforge.io/octave/function/sprand.html),
+  [`sprandn`](https://octave.sourceforge.io/octave/function/sprandn.html), [`sprandsym`](https://octave.sourceforge.io/octave/function/sprandsym.html), [`full`](https://octave.sourceforge.io/octave/function/full.html), [`spalloc`](https://octave.sourceforge.io/octave/function/spalloc.html),
+  [`sparse`](https://octave.sourceforge.io/octave/function/sparse.html), [`spconvert`](https://octave.sourceforge.io/octave/function/spconvert.html), [`issparse`](https://octave.sourceforge.io/octave/function/issparse.html), [`nnz`](https://octave.sourceforge.io/octave/function/nnz.html),
+  [`nonzeros`](https://octave.sourceforge.io/octave/function/nonzeros.html), [`nzmax`](https://octave.sourceforge.io/octave/function/nzmax.html), [`spstats`](https://octave.sourceforge.io/octave/function/spstats.html), [`spy`](https://octave.sourceforge.io/octave/function/spy.html),
+  [`etree`](https://octave.sourceforge.io/octave/function/etree.html), [`etreeplot`](https://octave.sourceforge.io/octave/function/etreeplot.html), [`gplot`](https://octave.sourceforge.io/octave/function/gplot.html), [`treeplot`](https://octave.sourceforge.io/octave/function/treeplot.html),
+  [`treelayout`](https://octave.sourceforge.io/octave/function/treelayout.html), [`sparse_auto_mutate`](https://octave.sourceforge.io/octave/function/sparse_auto_mutate.html), [`amd`](https://octave.sourceforge.io/octave/function/amd.html), [`ccolamd`](https://octave.sourceforge.io/octave/function/ccolamd.html),
+  [`colamd`](https://octave.sourceforge.io/octave/function/colamd.html), [`colperm`](https://octave.sourceforge.io/octave/function/colperm.html), [`csymamd`](https://octave.sourceforge.io/octave/function/csymamd.html), [`dmperm`](https://octave.sourceforge.io/octave/function/dmperm.html),
+  [`symamd`](https://octave.sourceforge.io/octave/function/symamd.html), [`symrcm`](https://octave.sourceforge.io/octave/function/symrcm.html).
+
+- [ ] **Linear Algebra on Sparse Matrices**
+  [`normest`](https://octave.sourceforge.io/octave/function/normest.html), [`normest1`](https://octave.sourceforge.io/octave/function/normest1.html), [`condest`](https://octave.sourceforge.io/octave/function/condest.html), [`spparms`](https://octave.sourceforge.io/octave/function/spparms.html),
+  [`sprank`](https://octave.sourceforge.io/octave/function/sprank.html), [`symbfact`](https://octave.sourceforge.io/octave/function/symbfact.html), [`spaugment`](https://octave.sourceforge.io/octave/function/spaugment.html), [`eigs`](https://octave.sourceforge.io/octave/function/eigs.html),
+  [`svds`](https://octave.sourceforge.io/octave/function/svds.html).
+
+- [ ] **Iterative Techniques Applied to Sparse Matrices**
+  [`pcg`](https://octave.sourceforge.io/octave/function/pcg.html), [`pcr`](https://octave.sourceforge.io/octave/function/pcr.html), [`ichol`](https://octave.sourceforge.io/octave/function/ichol.html), [`ilu`](https://octave.sourceforge.io/octave/function/ilu.html).
+
+- [ ] **Functions of One Variable**
+  [`quad`](https://octave.sourceforge.io/octave/function/quad.html), [`quad_options`](https://octave.sourceforge.io/octave/function/quad_options.html), [`quadv`](https://octave.sourceforge.io/octave/function/quadv.html), [`quadl`](https://octave.sourceforge.io/octave/function/quadl.html),
+  [`quadgk`](https://octave.sourceforge.io/octave/function/quadgk.html), [`quadcc`](https://octave.sourceforge.io/octave/function/quadcc.html), [`trapz`](https://octave.sourceforge.io/octave/function/trapz.html), [`cumtrapz`](https://octave.sourceforge.io/octave/function/cumtrapz.html).
+
+- [ ] **Orthogonal Collocation**
+  [`colloc`](https://octave.sourceforge.io/octave/function/colloc.html).
+
+- [ ] **Functions of Multiple Variables**
+  [`dblquad`](https://octave.sourceforge.io/octave/function/dblquad.html), [`triplequad`](https://octave.sourceforge.io/octave/function/triplequad.html).
+
+- [ ] **Ordinary Differential Equations**
+  [`lsode`](https://octave.sourceforge.io/octave/function/lsode.html), [`lsode_options`](https://octave.sourceforge.io/octave/function/lsode_options.html), [`ode45`](https://octave.sourceforge.io/octave/function/ode45.html), [`ode23`](https://octave.sourceforge.io/octave/function/ode23.html),
+  [`odeset`](https://octave.sourceforge.io/octave/function/odeset.html), [`odeget`](https://octave.sourceforge.io/octave/function/odeget.html), [`odeplot`](https://octave.sourceforge.io/octave/function/odeplot.html).
+
+- [ ] **Differential-Algebraic Equations**
+  [`daspk`](https://octave.sourceforge.io/octave/function/daspk.html), [`daspk_options`](https://octave.sourceforge.io/octave/function/daspk_options.html), [`dassl`](https://octave.sourceforge.io/octave/function/dassl.html), [`dassl_options`](https://octave.sourceforge.io/octave/function/dassl_options.html),
+  [`dasrt`](https://octave.sourceforge.io/octave/function/dasrt.html), [`dasrt_options`](https://octave.sourceforge.io/octave/function/dasrt_options.html).
+
+- [ ] **Linear Programming**
+  [`glpk`](https://octave.sourceforge.io/octave/function/glpk.html).
+
+- [ ] **Quadratic Programming**
+  [`qp`](https://octave.sourceforge.io/octave/function/qp.html), [`pqpnonneg`](https://octave.sourceforge.io/octave/function/pqpnonneg.html).
+
+- [ ] **Nonlinear Programming**
+  [`sqp`](https://octave.sourceforge.io/octave/function/sqp.html).
+
+- [ ] **Linear Least Squares**
+  [`ols`](https://octave.sourceforge.io/octave/function/ols.html), [`gls`](https://octave.sourceforge.io/octave/function/gls.html), [`lsqnonneg`](https://octave.sourceforge.io/octave/function/lsqnonneg.html), [`lscov`](https://octave.sourceforge.io/octave/function/lscov.html),
+  [`optimset`](https://octave.sourceforge.io/octave/function/optimset.html), [`optimget`](https://octave.sourceforge.io/octave/function/optimget.html).
+
+- [ ] **Descriptive Statistics**
+  [`mean`](https://octave.sourceforge.io/octave/function/mean.html), [`median`](https://octave.sourceforge.io/octave/function/median.html), [`mode`](https://octave.sourceforge.io/octave/function/mode.html), [`range`](https://octave.sourceforge.io/octave/function/range.html),
+  [`iqr`](https://octave.sourceforge.io/octave/function/iqr.html), [`meansq`](https://octave.sourceforge.io/octave/function/meansq.html), [`std`](https://octave.sourceforge.io/octave/function/std.html), [`var`](https://octave.sourceforge.io/octave/function/var.html),
+  [`skewness`](https://octave.sourceforge.io/octave/function/skewness.html), [`kurtosis`](https://octave.sourceforge.io/octave/function/kurtosis.html), [`moment`](https://octave.sourceforge.io/octave/function/moment.html), [`quantile`](https://octave.sourceforge.io/octave/function/quantile.html),
+  [`prctile`](https://octave.sourceforge.io/octave/function/prctile.html), [`statistics`](https://octave.sourceforge.io/octave/function/statistics.html).
+
+- [ ] **Basic Statistical Functions**
+  [`center`](https://octave.sourceforge.io/octave/function/center.html), [`zscore`](https://octave.sourceforge.io/octave/function/zscore.html), [`histc`](https://octave.sourceforge.io/octave/function/histc.html), [`nchoosek`](https://octave.sourceforge.io/octave/function/nchoosek.html),
+  [`perms`](https://octave.sourceforge.io/octave/function/perms.html), [`ranks`](https://octave.sourceforge.io/octave/function/ranks.html), [`run_count`](https://octave.sourceforge.io/octave/function/run_count.html), [`runlength`](https://octave.sourceforge.io/octave/function/runlength.html),
+  [`probit`](https://octave.sourceforge.io/octave/function/probit.html), [`logit`](https://octave.sourceforge.io/octave/function/logit.html), [`cloglog`](https://octave.sourceforge.io/octave/function/cloglog.html), [`table`](https://octave.sourceforge.io/octave/function/table.html).
+
+- [ ] **Statistical Plots**
+  [`qqplot`](https://octave.sourceforge.io/octave/function/qqplot.html), [`ppplot`](https://octave.sourceforge.io/octave/function/ppplot.html).
+
+- [ ] **Correlation and Regression Analysis**
+  [`cov`](https://octave.sourceforge.io/octave/function/cov.html), [`corr`](https://octave.sourceforge.io/octave/function/corr.html), [`spearman`](https://octave.sourceforge.io/octave/function/spearman.html), [`kendall`](https://octave.sourceforge.io/octave/function/kendall.html),
+  [`logistic_regression`](https://octave.sourceforge.io/octave/function/logistic_regression.html).
+
+- [ ] **Distributions**
+  [`betapdf`](https://octave.sourceforge.io/octave/function/betapdf.html), [`betacdf`](https://octave.sourceforge.io/octave/function/betacdf.html), [`betainv`](https://octave.sourceforge.io/octave/function/betainv.html), [`binopdf`](https://octave.sourceforge.io/octave/function/binopdf.html),
+  [`binocdf`](https://octave.sourceforge.io/octave/function/binocdf.html), [`binoinv`](https://octave.sourceforge.io/octave/function/binoinv.html), [`cauchy_pdf`](https://octave.sourceforge.io/octave/function/cauchy_pdf.html), [`cauchy_cdf`](https://octave.sourceforge.io/octave/function/cauchy_cdf.html),
+  [`cauchy_inv`](https://octave.sourceforge.io/octave/function/cauchy_inv.html), [`chi2pdf`](https://octave.sourceforge.io/octave/function/chi2pdf.html), [`chi2cdf`](https://octave.sourceforge.io/octave/function/chi2cdf.html), [`chi2inv`](https://octave.sourceforge.io/octave/function/chi2inv.html),
+  [`discrete_pdf`](https://octave.sourceforge.io/octave/function/discrete_pdf.html), [`discrete_cdf`](https://octave.sourceforge.io/octave/function/discrete_cdf.html), [`discrete_inv`](https://octave.sourceforge.io/octave/function/discrete_inv.html), [`empirical_pdf`](https://octave.sourceforge.io/octave/function/empirical_pdf.html),
+  [`empirical_cdf`](https://octave.sourceforge.io/octave/function/empirical_cdf.html), [`empirical_inv`](https://octave.sourceforge.io/octave/function/empirical_inv.html), [`exppdf`](https://octave.sourceforge.io/octave/function/exppdf.html), [`expcdf`](https://octave.sourceforge.io/octave/function/expcdf.html),
+  [`expinv`](https://octave.sourceforge.io/octave/function/expinv.html), [`fpdf`](https://octave.sourceforge.io/octave/function/fpdf.html), [`fcdf`](https://octave.sourceforge.io/octave/function/fcdf.html), [`finv`](https://octave.sourceforge.io/octave/function/finv.html),
+  [`gampdf`](https://octave.sourceforge.io/octave/function/gampdf.html), [`gamcdf`](https://octave.sourceforge.io/octave/function/gamcdf.html), [`gaminv`](https://octave.sourceforge.io/octave/function/gaminv.html), [`geopdf`](https://octave.sourceforge.io/octave/function/geopdf.html),
+  [`geocdf`](https://octave.sourceforge.io/octave/function/geocdf.html), [`geoinv`](https://octave.sourceforge.io/octave/function/geoinv.html), [`hygepdf`](https://octave.sourceforge.io/octave/function/hygepdf.html), [`hygecdf`](https://octave.sourceforge.io/octave/function/hygecdf.html),
+  [`hygeinv`](https://octave.sourceforge.io/octave/function/hygeinv.html), [`kolmogorov_smirnov_cdf`](https://octave.sourceforge.io/octave/function/kolmogorov_smirnov_cdf.html), [`laplace_pdf`](https://octave.sourceforge.io/octave/function/laplace_pdf.html), [`laplace_cdf`](https://octave.sourceforge.io/octave/function/laplace_cdf.html),
+  [`laplace_inv`](https://octave.sourceforge.io/octave/function/laplace_inv.html), [`logistic_pdf`](https://octave.sourceforge.io/octave/function/logistic_pdf.html), [`logistic_cdf`](https://octave.sourceforge.io/octave/function/logistic_cdf.html), [`logistic_inv`](https://octave.sourceforge.io/octave/function/logistic_inv.html),
+  [`lognpdf`](https://octave.sourceforge.io/octave/function/lognpdf.html), [`logncdf`](https://octave.sourceforge.io/octave/function/logncdf.html), [`logninv`](https://octave.sourceforge.io/octave/function/logninv.html), [`nbinpdf`](https://octave.sourceforge.io/octave/function/nbinpdf.html),
+  [`nbincdf`](https://octave.sourceforge.io/octave/function/nbincdf.html), [`nbininv`](https://octave.sourceforge.io/octave/function/nbininv.html), [`normpdf`](https://octave.sourceforge.io/octave/function/normpdf.html), [`normcdf`](https://octave.sourceforge.io/octave/function/normcdf.html),
+  [`norminv`](https://octave.sourceforge.io/octave/function/norminv.html), [`poisspdf`](https://octave.sourceforge.io/octave/function/poisspdf.html), [`poisscdf`](https://octave.sourceforge.io/octave/function/poisscdf.html), [`poissinv`](https://octave.sourceforge.io/octave/function/poissinv.html),
+  [`stdnormal_pdf`](https://octave.sourceforge.io/octave/function/stdnormal_pdf.html), [`stdnormal_cdf`](https://octave.sourceforge.io/octave/function/stdnormal_cdf.html), [`stdnormal_inv`](https://octave.sourceforge.io/octave/function/stdnormal_inv.html), [`tpdf`](https://octave.sourceforge.io/octave/function/tpdf.html),
+  [`tcdf`](https://octave.sourceforge.io/octave/function/tcdf.html), [`tinv`](https://octave.sourceforge.io/octave/function/tinv.html), [`unidpdf`](https://octave.sourceforge.io/octave/function/unidpdf.html), [`unidcdf`](https://octave.sourceforge.io/octave/function/unidcdf.html),
+  [`unidinv`](https://octave.sourceforge.io/octave/function/unidinv.html), [`unifpdf`](https://octave.sourceforge.io/octave/function/unifpdf.html), [`unifcdf`](https://octave.sourceforge.io/octave/function/unifcdf.html), [`unifinv`](https://octave.sourceforge.io/octave/function/unifinv.html),
+  [`wblpdf`](https://octave.sourceforge.io/octave/function/wblpdf.html), [`wblcdf`](https://octave.sourceforge.io/octave/function/wblcdf.html), [`wblinv`](https://octave.sourceforge.io/octave/function/wblinv.html).
+
+- [ ] **Tests**
+  [`anova`](https://octave.sourceforge.io/octave/function/anova.html), [`bartlett_test`](https://octave.sourceforge.io/octave/function/bartlett_test.html), [`chisquare_test_homogeneity`](https://octave.sourceforge.io/octave/function/chisquare_test_homogeneity.html), [`chisquare_test_independence`](https://octave.sourceforge.io/octave/function/chisquare_test_independence.html),
+  [`cor_test`](https://octave.sourceforge.io/octave/function/cor_test.html), [`f_test_regression`](https://octave.sourceforge.io/octave/function/f_test_regression.html), [`hotelling_test`](https://octave.sourceforge.io/octave/function/hotelling_test.html), [`hotelling_test_2`](https://octave.sourceforge.io/octave/function/hotelling_test_2.html),
+  [`kolmogorov_smirnov_test`](https://octave.sourceforge.io/octave/function/kolmogorov_smirnov_test.html), [`kolmogorov_smirnov_test_2`](https://octave.sourceforge.io/octave/function/kolmogorov_smirnov_test_2.html), [`kruskal_wallis_test`](https://octave.sourceforge.io/octave/function/kruskal_wallis_test.html), [`manova`](https://octave.sourceforge.io/octave/function/manova.html),
+  [`mcnemar_test`](https://octave.sourceforge.io/octave/function/mcnemar_test.html), [`prop_test_2`](https://octave.sourceforge.io/octave/function/prop_test_2.html), [`run_test`](https://octave.sourceforge.io/octave/function/run_test.html), [`sign_test`](https://octave.sourceforge.io/octave/function/sign_test.html),
+  [`t_test`](https://octave.sourceforge.io/octave/function/t_test.html), [`t_test_2`](https://octave.sourceforge.io/octave/function/t_test_2.html), [`t_test_regression`](https://octave.sourceforge.io/octave/function/t_test_regression.html), [`u_test`](https://octave.sourceforge.io/octave/function/u_test.html),
+  [`var_test`](https://octave.sourceforge.io/octave/function/var_test.html), [`welch_test`](https://octave.sourceforge.io/octave/function/welch_test.html), [`wilcoxon_test`](https://octave.sourceforge.io/octave/function/wilcoxon_test.html), [`z_test`](https://octave.sourceforge.io/octave/function/z_test.html),
+  [`z_test_2`](https://octave.sourceforge.io/octave/function/z_test_2.html).
+
+- [ ] **Random Number Generation**
+  [`betarnd`](https://octave.sourceforge.io/octave/function/betarnd.html), [`binornd`](https://octave.sourceforge.io/octave/function/binornd.html), [`cauchy_rnd`](https://octave.sourceforge.io/octave/function/cauchy_rnd.html), [`chi2rnd`](https://octave.sourceforge.io/octave/function/chi2rnd.html),
+  [`discrete_rnd`](https://octave.sourceforge.io/octave/function/discrete_rnd.html), [`empirical_rnd`](https://octave.sourceforge.io/octave/function/empirical_rnd.html), [`exprnd`](https://octave.sourceforge.io/octave/function/exprnd.html), [`frnd`](https://octave.sourceforge.io/octave/function/frnd.html),
+  [`gamrnd`](https://octave.sourceforge.io/octave/function/gamrnd.html), [`geornd`](https://octave.sourceforge.io/octave/function/geornd.html), [`hygernd`](https://octave.sourceforge.io/octave/function/hygernd.html), [`laplace_rnd`](https://octave.sourceforge.io/octave/function/laplace_rnd.html),
+  [`logistic_rnd`](https://octave.sourceforge.io/octave/function/logistic_rnd.html), [`lognrnd`](https://octave.sourceforge.io/octave/function/lognrnd.html), [`nbinrnd`](https://octave.sourceforge.io/octave/function/nbinrnd.html), [`normrnd`](https://octave.sourceforge.io/octave/function/normrnd.html),
+  [`poissrnd`](https://octave.sourceforge.io/octave/function/poissrnd.html), [`stdnormal_rnd`](https://octave.sourceforge.io/octave/function/stdnormal_rnd.html), [`trnd`](https://octave.sourceforge.io/octave/function/trnd.html), [`unidrnd`](https://octave.sourceforge.io/octave/function/unidrnd.html),
+  [`unifrnd`](https://octave.sourceforge.io/octave/function/unifrnd.html), [`wblrnd`](https://octave.sourceforge.io/octave/function/wblrnd.html), [`wienrnd`](https://octave.sourceforge.io/octave/function/wienrnd.html).
+
+- [ ] **Set Operations: General**
+  [`unique`](https://octave.sourceforge.io/octave/function/unique.html).
+
+- [ ] **Set Operations**
+  [`intersect`](https://octave.sourceforge.io/octave/function/intersect.html), [`union`](https://octave.sourceforge.io/octave/function/union.html), [`setdiff`](https://octave.sourceforge.io/octave/function/setdiff.html), [`setxor`](https://octave.sourceforge.io/octave/function/setxor.html),
+  [`ismember`](https://octave.sourceforge.io/octave/function/ismember.html), [`powerset`](https://octave.sourceforge.io/octave/function/powerset.html).
+
+- [ ] **Evaluating Polynomials**
+  [`polyval`](https://octave.sourceforge.io/octave/function/polyval.html), [`polyvalm`](https://octave.sourceforge.io/octave/function/polyvalm.html).
+
+- [ ] **Finding Roots**
+  [`roots`](https://octave.sourceforge.io/octave/function/roots.html), [`polyeig`](https://octave.sourceforge.io/octave/function/polyeig.html), [`compan`](https://octave.sourceforge.io/octave/function/compan.html), [`mpoles`](https://octave.sourceforge.io/octave/function/mpoles.html).
+
+- [ ] **Products of Polynomials**
+  [`conv`](https://octave.sourceforge.io/octave/function/conv.html), [`convn`](https://octave.sourceforge.io/octave/function/convn.html), [`deconv`](https://octave.sourceforge.io/octave/function/deconv.html), [`conv2`](https://octave.sourceforge.io/octave/function/conv2.html),
+  [`polygcd`](https://octave.sourceforge.io/octave/function/polygcd.html), [`residue`](https://octave.sourceforge.io/octave/function/residue.html).
+
+- [ ] **Derivatives / Integrals / Transforms**
+  [`polyder`](https://octave.sourceforge.io/octave/function/polyder.html), [`polyint`](https://octave.sourceforge.io/octave/function/polyint.html), [`polyaffine`](https://octave.sourceforge.io/octave/function/polyaffine.html).
+
+- [ ] **Polynomial Interpolation**
+  [`polyfit`](https://octave.sourceforge.io/octave/function/polyfit.html), [`splinefit`](https://octave.sourceforge.io/octave/function/splinefit.html), [`padecoef`](https://octave.sourceforge.io/octave/function/padecoef.html), [`mkpp`](https://octave.sourceforge.io/octave/function/mkpp.html),
+  [`unmkpp`](https://octave.sourceforge.io/octave/function/unmkpp.html), [`ppval`](https://octave.sourceforge.io/octave/function/ppval.html), [`ppder`](https://octave.sourceforge.io/octave/function/ppder.html), [`ppint`](https://octave.sourceforge.io/octave/function/ppint.html),
+  [`ppjumps`](https://octave.sourceforge.io/octave/function/ppjumps.html).
+
+- [ ] **Miscellaneous Functions**
+  [`poly`](https://octave.sourceforge.io/octave/function/poly.html), [`polyout`](https://octave.sourceforge.io/octave/function/polyout.html), [`polyreduce`](https://octave.sourceforge.io/octave/function/polyreduce.html).
+
+- [ ] **One-dimensional Interpolation**
+  [`interp1`](https://octave.sourceforge.io/octave/function/interp1.html), [`interpft`](https://octave.sourceforge.io/octave/function/interpft.html), [`spline`](https://octave.sourceforge.io/octave/function/spline.html).
+
+- [ ] **Multi-dimensional Interpolation**
+  [`interp2`](https://octave.sourceforge.io/octave/function/interp2.html), [`interp3`](https://octave.sourceforge.io/octave/function/interp3.html), [`interpn`](https://octave.sourceforge.io/octave/function/interpn.html).
+
+- [ ] **Delaunay Triangulation**
+  [`delaunay`](https://octave.sourceforge.io/octave/function/delaunay.html), [`delaunayn`](https://octave.sourceforge.io/octave/function/delaunayn.html), [`triplot`](https://octave.sourceforge.io/octave/function/triplot.html), [`trimesh`](https://octave.sourceforge.io/octave/function/trimesh.html),
+  [`trisurf`](https://octave.sourceforge.io/octave/function/trisurf.html), [`tetramesh`](https://octave.sourceforge.io/octave/function/tetramesh.html), [`tsearch`](https://octave.sourceforge.io/octave/function/tsearch.html), [`tsearchn`](https://octave.sourceforge.io/octave/function/tsearchn.html),
+  [`dsearch`](https://octave.sourceforge.io/octave/function/dsearch.html), [`dsearchn`](https://octave.sourceforge.io/octave/function/dsearchn.html).
+
+- [ ] **Voronoi Diagrams**
+  [`voronoi`](https://octave.sourceforge.io/octave/function/voronoi.html), [`voronoin`](https://octave.sourceforge.io/octave/function/voronoin.html), [`polyarea`](https://octave.sourceforge.io/octave/function/polyarea.html), [`rectint`](https://octave.sourceforge.io/octave/function/rectint.html),
+  [`inpolygon`](https://octave.sourceforge.io/octave/function/inpolygon.html).
+
+- [ ] **Convex Hull**
+  [`convhull`](https://octave.sourceforge.io/octave/function/convhull.html), [`convhulln`](https://octave.sourceforge.io/octave/function/convhulln.html).
+
+- [ ] **Interpolation on Scattered Data**
+  [`griddata`](https://octave.sourceforge.io/octave/function/griddata.html), [`griddata3`](https://octave.sourceforge.io/octave/function/griddata3.html), [`griddatan`](https://octave.sourceforge.io/octave/function/griddatan.html).
+
+- [ ] **Signal Processing**
+  [`fft`](https://octave.sourceforge.io/octave/function/fft.html), [`ifft`](https://octave.sourceforge.io/octave/function/ifft.html), [`fft2`](https://octave.sourceforge.io/octave/function/fft2.html), [`ifft2`](https://octave.sourceforge.io/octave/function/ifft2.html),
+  [`fftn`](https://octave.sourceforge.io/octave/function/fftn.html), [`ifftn`](https://octave.sourceforge.io/octave/function/ifftn.html), [`fftw`](https://octave.sourceforge.io/octave/function/fftw.html), [`fftconv`](https://octave.sourceforge.io/octave/function/fftconv.html),
+  [`fftfilt`](https://octave.sourceforge.io/octave/function/fftfilt.html), [`filter`](https://octave.sourceforge.io/octave/function/filter.html), [`filter2`](https://octave.sourceforge.io/octave/function/filter2.html), [`freqz`](https://octave.sourceforge.io/octave/function/freqz.html),
+  [`freqz_plot`](https://octave.sourceforge.io/octave/function/freqz_plot.html), [`sinc`](https://octave.sourceforge.io/octave/function/sinc.html), [`unwrap`](https://octave.sourceforge.io/octave/function/unwrap.html), [`arch_fit`](https://octave.sourceforge.io/octave/function/arch_fit.html),
+  [`arch_rnd`](https://octave.sourceforge.io/octave/function/arch_rnd.html), [`arch_test`](https://octave.sourceforge.io/octave/function/arch_test.html), [`arma_rnd`](https://octave.sourceforge.io/octave/function/arma_rnd.html), [`autoreg_matrix`](https://octave.sourceforge.io/octave/function/autoreg_matrix.html),
+  [`bartlett`](https://octave.sourceforge.io/octave/function/bartlett.html), [`blackman`](https://octave.sourceforge.io/octave/function/blackman.html), [`detrend`](https://octave.sourceforge.io/octave/function/detrend.html), [`diffpara`](https://octave.sourceforge.io/octave/function/diffpara.html),
+  [`durbinlevinson`](https://octave.sourceforge.io/octave/function/durbinlevinson.html), [`fftshift`](https://octave.sourceforge.io/octave/function/fftshift.html), [`ifftshift`](https://octave.sourceforge.io/octave/function/ifftshift.html), [`fractdiff`](https://octave.sourceforge.io/octave/function/fractdiff.html),
+  [`hamming`](https://octave.sourceforge.io/octave/function/hamming.html), [`hanning`](https://octave.sourceforge.io/octave/function/hanning.html), [`hurst`](https://octave.sourceforge.io/octave/function/hurst.html), [`pchip`](https://octave.sourceforge.io/octave/function/pchip.html),
+  [`periodogram`](https://octave.sourceforge.io/octave/function/periodogram.html), [`sinetone`](https://octave.sourceforge.io/octave/function/sinetone.html), [`sinewave`](https://octave.sourceforge.io/octave/function/sinewave.html), [`spectral_adf`](https://octave.sourceforge.io/octave/function/spectral_adf.html),
+  [`spectral_xdf`](https://octave.sourceforge.io/octave/function/spectral_xdf.html), [`spencer`](https://octave.sourceforge.io/octave/function/spencer.html), [`stft`](https://octave.sourceforge.io/octave/function/stft.html), [`synthesis`](https://octave.sourceforge.io/octave/function/synthesis.html),
+  [`yulewalker`](https://octave.sourceforge.io/octave/function/yulewalker.html).

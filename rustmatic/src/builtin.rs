@@ -78,6 +78,27 @@ fn bool_m(b: bool) -> Matrix {
     ops::from_bool(b)
 }
 
+fn coordinate_inputs(name: &str, args: &[Matrix]) -> Result<Vec<Matrix>> {
+    let min = if matches!(name, "cart2sph" | "sph2cart") { 3 } else { 2 };
+    if args.len() == 1 {
+        let packed = &args[0];
+        if (packed.nrows() == 1 || packed.ncols() == 1) && (min..=3).contains(&packed.len()) {
+            return Ok(packed.iter().copied().map(scalar).collect());
+        }
+        if (min..=3).contains(&packed.ncols()) {
+            return Ok((0..packed.ncols())
+                .map(|column| crate::col(packed.column(column).to_vec()))
+                .collect());
+        }
+        return Err(Error::new(format!("{name}: invalid packed coordinate matrix")));
+    }
+    if (min..=3).contains(&args.len()) {
+        Ok(args.to_vec())
+    } else {
+        Err(Error::new(format!("Invalid call to {name}")))
+    }
+}
+
 /// Calls a numeric builtin. Returns `Ok(None)` when `name` is not a known numeric builtin.
 pub fn call(name: &str, args: &[Matrix], nargout: usize) -> Result<Option<Vec<Matrix>>> {
     if let Some(f) = ops::unary(name) {
@@ -88,19 +109,410 @@ pub fn call(name: &str, args: &[Matrix], nargout: usize) -> Result<Option<Vec<Ma
         let (r, cc) = dims(args, name)?;
         return one(Matrix::from_elem((r, cc), c));
     }
+    for dispatch in [
+        crate::special_functions::dispatch,
+        crate::elementwise_more::dispatch,
+        crate::matfun_extra::dispatch,
+        crate::array_utils::dispatch,
+    ] {
+        if let Some(r) = dispatch(name, args, nargout)? {
+            return Ok(Some(r));
+        }
+    }
     match name {
+        "quantile" | "prctile" => {
+            if !(1..=3).contains(&args.len()) || nargout > 1 {
+                return Err(Error::new(format!("Invalid call to {name}: only default method and one output are supported")));
+            }
+            let default = Matrix::zeros((0, 0));
+            let probabilities = args.get(1).unwrap_or(&default);
+            let dim = args.get(2).map(|d| usize_arg(d, name)).transpose()?;
+            let result = match (name, dim) {
+                ("quantile", Some(dim)) => crate::quantile_extra::quantile_dim(&args[0], probabilities, dim)?,
+                ("quantile", None) => crate::quantile_extra::quantile(&args[0], probabilities)?,
+                ("prctile", Some(dim)) => crate::quantile_extra::prctile_dim(&args[0], probabilities, dim)?,
+                _ => crate::quantile_extra::prctile(&args[0], probabilities)?,
+            };
+            one(result)
+        }
+        "resize" => {
+            if !(2..=3).contains(&args.len()) || nargout > 1 {
+                return Err(Error::new("Invalid call to resize"));
+            }
+            let (rows, cols) = if args.len() == 3 {
+                (usize_arg(&args[1], name)?, usize_arg(&args[2], name)?)
+            } else if args[1].len() == 1 {
+                let n = usize_arg(&args[1], name)?;
+                (n, n)
+            } else if args[1].len() == 2 && (args[1].nrows() == 1 || args[1].ncols() == 1) {
+                let values: Vec<_> = args[1].iter().copied().collect();
+                (usize_arg(&scalar(values[0]), name)?, usize_arg(&scalar(values[1]), name)?)
+            } else {
+                return Err(Error::new("resize: dimensions must be a scalar or two-element vector"));
+            };
+            one(crate::padding_extra::resize(&args[0], rows, cols)?)
+        }
+        "shift" => {
+            if !(2..=3).contains(&args.len()) || nargout > 1 {
+                return Err(Error::new("Invalid call to shift"));
+            }
+            let amount = crate::as_scalar(&args[1])?;
+            if !amount.is_finite() || amount.fract() != 0.0 || amount < isize::MIN as f64 || amount >= -(isize::MIN as f64) {
+                return Err(Error::new("shift: amount must be a representable integer"));
+            }
+            let dim = args.get(2).map(|d| usize_arg(d, name)).transpose()?;
+            one(crate::padding_extra::shift(&args[0], amount as isize, dim)?)
+        }
+        "prepad" | "postpad" => {
+            if !(2..=4).contains(&args.len()) || nargout > 1 {
+                return Err(Error::new(format!("Invalid call to {name}")));
+            }
+            let length = usize_arg(&args[1], name)?;
+            let value = args.get(2).map(crate::as_scalar).transpose()?;
+            let dim = args.get(3).map(|d| usize_arg(d, name)).transpose()?;
+            one(if name == "prepad" {
+                crate::padding_extra::prepad(&args[0], length, value, dim)?
+            } else {
+                crate::padding_extra::postpad(&args[0], length, value, dim)?
+            })
+        }
+        "filter" => {
+            if !matches!(args.len(), 3 | 4 | 5) || nargout > 1 {
+                return Err(Error::new("filter: only one output and zero initial state are supported"));
+            }
+            if args.len() >= 4 && !args[3].is_empty() {
+                return Err(Error::new("filter: initial state is not supported"));
+            }
+            let result = if args.len() == 5 {
+                crate::filter_extra::filter_dim(&args[0], &args[1], &args[2], usize_arg(&args[4], name)?)?
+            } else {
+                crate::filter_extra::filter(&args[0], &args[1], &args[2])?
+            };
+            one(result)
+        }
+        "detrend" => {
+            if !(1..=2).contains(&args.len()) || nargout > 1 {
+                return Err(Error::new("Invalid call to detrend"));
+            }
+            let order = args.get(1).map(|d| usize_arg(d, name)).transpose()?.unwrap_or(1);
+            one(crate::filter_extra::detrend_order(&args[0], order)?)
+        }
+        "sortrows" => {
+            if !(1..=2).contains(&args.len()) || nargout > 2 {
+                return Err(Error::new("Invalid call to sortrows"));
+            }
+            let (sorted, indices) = crate::rearrange_extra::sortrows(&args[0], args.get(1))?;
+            Ok(Some(if nargout > 1 { vec![sorted, indices] } else { vec![sorted] }))
+        }
+        "vec" | "vech" => {
+            if args.len() != 1 || nargout > 1 {
+                return Err(Error::new(format!("Invalid call to {name}")));
+            }
+            one(if name == "vec" { crate::rearrange_extra::vec(&args[0])? } else { crate::rearrange_extra::vech(&args[0])? })
+        }
+        "blkdiag" => {
+            if args.is_empty() || nargout > 1 {
+                return Err(Error::new("Invalid call to blkdiag"));
+            }
+            one(crate::rearrange_extra::blkdiag(args)?)
+        }
+        "mode" => {
+            if !(1..=2).contains(&args.len()) || nargout > 2 {
+                return Err(Error::new("mode: only one or two numeric outputs are supported"));
+            }
+            let (values, counts) = match args.get(1) {
+                Some(dim) => crate::descriptive_extra::mode_dim_with_count(&args[0], usize_arg(dim, name)?)?,
+                None => crate::descriptive_extra::mode_with_count(&args[0]),
+            };
+            Ok(Some(if nargout > 1 { vec![values, counts] } else { vec![values] }))
+        }
+        "histc" => {
+            if !(2..=3).contains(&args.len()) || nargout > 2 {
+                return Err(Error::new("Invalid call to histc"));
+            }
+            let (counts, indices) = match args.get(2) {
+                Some(dim) => crate::descriptive_extra::histc_dim(&args[0], &args[1], usize_arg(dim, name)?)?,
+                None => crate::descriptive_extra::histc(&args[0], &args[1])?,
+            };
+            Ok(Some(if nargout > 1 { vec![counts, indices] } else { vec![counts] }))
+        }
+        "meansq" => {
+            if !(1..=2).contains(&args.len()) || nargout > 1 {
+                return Err(Error::new("Invalid call to meansq"));
+            }
+            let value = match args.get(1) {
+                Some(dim) => crate::descriptive_extra::meansq_dim(&args[0], usize_arg(dim, name)?)?,
+                None => crate::descriptive_extra::meansq(&args[0]),
+            };
+            one(value)
+        }
+        "interp1" => {
+            if args.len() != 3 || nargout > 1 {
+                return Err(Error::new("interp1: only linear interpolation with three numeric inputs is supported"));
+            }
+            one(crate::interpolation_extra::interp1(&args[0], &args[1], &args[2])?)
+        }
+        "polyfit" => {
+            if args.len() != 3 || nargout > 1 {
+                return Err(Error::new("polyfit: only one output is supported"));
+            }
+            one(crate::interpolation_extra::polyfit(&args[0], &args[1], usize_arg(&args[2], name)?)?)
+        }
+        "sinc" => {
+            if args.len() != 1 || nargout > 1 {
+                return Err(Error::new("Invalid call to sinc"));
+            }
+            one(crate::signal_extra::sinc(&args[0]))
+        }
+        "unwrap" => {
+            if !(1..=3).contains(&args.len()) || nargout > 1 {
+                return Err(Error::new("Invalid call to unwrap"));
+            }
+            let tol = match args.get(1) {
+                Some(m) if !m.is_empty() => Some(crate::as_scalar(m)?),
+                _ => None,
+            };
+            let dim = args.get(2).map(|d| usize_arg(d, name)).transpose()?;
+            one(crate::signal_extra::unwrap_with_options(&args[0], tol, dim)?)
+        }
+        "bartlett" | "blackman" | "hamming" | "hanning" => {
+            if args.len() != 1 || nargout > 1 {
+                return Err(Error::new(format!("Invalid call to {name}: only symmetric windows are supported")));
+            }
+            let n = usize_arg(&args[0], name)?;
+            let result = match name {
+                "bartlett" => crate::signal_extra::bartlett(n),
+                "blackman" => crate::signal_extra::blackman(n),
+                "hamming" => crate::signal_extra::hamming(n),
+                _ => crate::signal_extra::hanning(n),
+            }?;
+            one(result)
+        }
+        "polyarea" => {
+            if !(2..=3).contains(&args.len()) || nargout > 1 {
+                return Err(Error::new("Invalid call to polyarea"));
+            }
+            let dim = match args.get(2) {
+                Some(dim) => usize_arg(dim, name)?,
+                None => reduce::default_dim(&args[0]),
+            };
+            one(crate::geometry_extra::polyarea(&args[0], &args[1], dim)?)
+        }
+        "rectint" => {
+            if args.len() != 2 || nargout > 1 {
+                return Err(Error::new("Invalid call to rectint"));
+            }
+            one(crate::geometry_extra::rectint(&args[0], &args[1])?)
+        }
+        "sech" | "csch" | "coth" | "acot" | "atand" | "acotd" | "secd" | "cscd" | "cotd" => {
+            if args.len() != 1 || nargout > 1 {
+                return Err(Error::new(format!("Invalid call to {name}")));
+            }
+            let f = match name {
+                "sech" => crate::trig_extra::sech,
+                "csch" => crate::trig_extra::csch,
+                "coth" => crate::trig_extra::coth,
+                "acot" => crate::trig_extra::acot,
+                "atand" => crate::trig_extra::atand,
+                "acotd" => crate::trig_extra::acotd,
+                "secd" => crate::trig_extra::secd,
+                "cscd" => crate::trig_extra::cscd,
+                _ => crate::trig_extra::cotd,
+            };
+            one(args[0].mapv(f))
+        }
+        "atan2d" => {
+            if args.len() != 2 || nargout > 1 {
+                return Err(Error::new("Invalid call to atan2d"));
+            }
+            one(ops::broadcast(&args[0], &args[1], name, crate::trig_extra::atan2d)?)
+        }
+        "cart2pol" | "pol2cart" | "cart2sph" | "sph2cart" => {
+            if nargout > 3 {
+                return Err(Error::new(format!("Invalid call to {name}")));
+            }
+            let inputs = coordinate_inputs(name, args)?;
+            let (a, b, c) = match (name, inputs.len()) {
+                ("cart2pol", 2) => {
+                    let (a, b) = crate::coordinates::cart2pol(&inputs[0], &inputs[1])?;
+                    (a, b, Matrix::zeros((0, 0)))
+                }
+                ("pol2cart", 2) => {
+                    let (a, b) = crate::coordinates::pol2cart(&inputs[0], &inputs[1])?;
+                    (a, b, Matrix::zeros((0, 0)))
+                }
+                ("cart2pol", 3) => crate::coordinates::cart2cyl(&inputs[0], &inputs[1], &inputs[2])?,
+                ("pol2cart", 3) => crate::coordinates::cyl2cart(&inputs[0], &inputs[1], &inputs[2])?,
+                ("cart2sph", 3) => crate::coordinates::cart2sph(&inputs[0], &inputs[1], &inputs[2])?,
+                ("sph2cart", 3) => crate::coordinates::sph2cart(&inputs[0], &inputs[1], &inputs[2])?,
+                _ => return Err(Error::new(format!("Invalid call to {name}"))),
+            };
+            Ok(Some(match nargout {
+                0 | 1 => vec![a],
+                2 => vec![a, b],
+                _ => vec![a, b, c],
+            }))
+        }
+        "unique" | "union" | "intersect" | "setdiff" | "setxor" | "ismember" => {
+            let required = if name == "unique" { 1 } else { 2 };
+            let outputs = if matches!(name, "unique" | "ismember") { 2 } else { 1 };
+            if args.len() != required || nargout > outputs {
+                return Err(Error::new(format!("Invalid call to {name}")));
+            }
+            match name {
+                "unique" if nargout >= 2 => {
+                    let (values, indices) = crate::set_extra::unique_with_indices(&args[0]);
+                    Ok(Some(vec![values, indices]))
+                }
+                "unique" => one(crate::set_extra::unique(&args[0])),
+                "union" => one(crate::set_extra::union(&args[0], &args[1])),
+                "intersect" => one(crate::set_extra::intersect(&args[0], &args[1])),
+                "setdiff" => one(crate::set_extra::setdiff(&args[0], &args[1])),
+                "setxor" => one(crate::set_extra::setxor(&args[0], &args[1])),
+                _ => {
+                    let (values, indices) = crate::set_extra::ismember(&args[0], &args[1]);
+                    Ok(Some(if nargout >= 2 { vec![values, indices] } else { vec![values] }))
+                }
+            }
+        }
+        "cumtrapz" => {
+            if !(1..=3).contains(&args.len()) || nargout > 1 {
+                return Err(Error::new("Invalid call to cumtrapz"));
+            }
+            let result = match args {
+                [y] => crate::statistics_extra::cumtrapz(y),
+                [y, dim] if dim.len() == 1 && y.len() != 1 => {
+                    crate::statistics_extra::cumtrapz_dim(y, usize_arg(dim, name)?)?
+                }
+                [x, y] => crate::statistics_extra::cumtrapz_xy(x, y)?,
+                [x, y, dim] => crate::statistics_extra::cumtrapz_xy_dim(x, y, usize_arg(dim, name)?)?,
+                _ => unreachable!(),
+            };
+            one(result)
+        }
+        "cov" => {
+            if !(1..=3).contains(&args.len()) || nargout > 1 {
+                return Err(Error::new("Invalid call to cov"));
+            }
+            let result = match args {
+                [x] => crate::statistics_extra::cov(x)?,
+                [x, opt] if opt.len() == 1 && matches!(crate::as_scalar(opt)?, 0.0 | 1.0) => {
+                    crate::statistics_extra::cov_with_normalization(x, usize_arg(opt, name)?)?
+                }
+                [x, y] => crate::statistics_extra::cov_xy(x, y)?,
+                [x, y, opt] => crate::statistics_extra::cov_xy_with_normalization(x, y, usize_arg(opt, name)?)?,
+                _ => unreachable!(),
+            };
+            one(result)
+        }
+        "corr" => {
+            if !(1..=2).contains(&args.len()) || nargout > 1 {
+                return Err(Error::new("Invalid call to corr"));
+            }
+            one(if let Some(y) = args.get(1) {
+                crate::statistics_extra::corr_xy(&args[0], y)?
+            } else {
+                crate::statistics_extra::corr(&args[0])?
+            })
+        }
+        "logspace" => {
+            if !(2..=3).contains(&args.len()) || nargout > 1 {
+                return Err(Error::new("Invalid call to logspace"));
+            }
+            let count = if let Some(value) = args.get(2) {
+                let count = crate::as_scalar(value)?;
+                if !count.is_finite() || count >= usize::MAX as f64 {
+                    return Err(Error::new("logspace: invalid number of points"));
+                }
+                count.max(0.0).trunc() as usize
+            } else {
+                50
+            };
+            one(crate::grid_extra::logspace(crate::as_scalar(&args[0])?, crate::as_scalar(&args[1])?, count)?)
+        }
+        "meshgrid" | "ndgrid" => {
+            if !(1..=2).contains(&args.len()) || nargout > 2 {
+                return Err(Error::new(format!("Invalid call to {name}")));
+            }
+            if name == "ndgrid" && args.len() == 1 && nargout <= 1 {
+                return one(crate::grid_extra::ndgrid_single(&args[0])?);
+            }
+            let (first, second) = if name == "meshgrid" {
+                crate::grid_extra::meshgrid(&args[0], args.get(1))?
+            } else {
+                crate::grid_extra::ndgrid(&args[0], args.get(1))?
+            };
+            Ok(Some(if nargout >= 2 { vec![first, second] } else { vec![first] }))
+        }
+        "deconv" | "polyvalm" | "polyreduce" | "polyaffine" => {
+            let required = if name == "polyreduce" { 1 } else { 2 };
+            let outputs = if name == "deconv" { 2 } else { 1 };
+            if args.len() != required || nargout > outputs {
+                return Err(Error::new(format!("Invalid call to {name}")));
+            }
+            match name {
+                "deconv" => {
+                    let (quotient, remainder) = crate::polynomial_extra::deconv(&args[0], &args[1])?;
+                    Ok(Some(if nargout >= 2 { vec![quotient, remainder] } else { vec![quotient] }))
+                }
+                "polyvalm" => one(crate::polynomial_extra::polyvalm(&args[0], &args[1])?),
+                "polyreduce" => one(crate::polynomial_extra::polyreduce(&args[0])?),
+                _ => one(crate::polynomial_extra::polyaffine(&args[0], &args[1])?),
+            }
+        }
+        "reallog" | "realsqrt" => {
+            if args.len() != 1 || nargout > 1 {
+                return Err(Error::new(format!("Invalid call to {name}")));
+            }
+            one(if name == "reallog" {
+                ops::reallog(&args[0])?
+            } else {
+                ops::realsqrt(&args[0])?
+            })
+        }
+        "bandwidth" | "isdiag" | "istril" | "istriu" | "isbanded" => {
+            let valid_arity = if name == "isbanded" { args.len() == 3 } else { args.len() == 1 };
+            let max_outputs = if name == "bandwidth" { 2 } else { 1 };
+            if !valid_arity || nargout > max_outputs {
+                return Err(Error::new(format!("Invalid call to {name}")));
+            }
+            let (lower, upper) = crate::matrix_extra::bandwidth(&args[0]);
+            match name {
+                "bandwidth" => Ok(Some(if nargout >= 2 {
+                    vec![scalar(lower as f64), scalar(upper as f64)]
+                } else {
+                    vec![scalar(lower as f64)]
+                })),
+                "isbanded" => {
+                    let requested_lower = usize_arg(&args[1], name)?;
+                    let requested_upper = usize_arg(&args[2], name)?;
+                    if args[0].is_empty() {
+                        one(Matrix::zeros((0, 0)))
+                    } else {
+                        one(bool_m(lower <= requested_lower && upper <= requested_upper))
+                    }
+                }
+                "isdiag" => one(bool_m(lower == 0 && upper == 0)),
+                "istril" => one(bool_m(upper == 0)),
+                _ => one(bool_m(lower == 0)),
+            }
+        }
         "polyval" | "polyder" | "polyint" | "conv" | "compan" => {
             let valid_arity = match name {
                 "polyval" | "conv" => args.len() == 2,
                 "compan" => args.len() == 1,
                 _ => (1..=2).contains(&args.len()),
             };
-            if !valid_arity || nargout > 1 {
+            if !valid_arity || (nargout > 1 && !(name == "polyder" && args.len() == 2 && nargout == 2)) {
                 return Err(Error::new(format!("Invalid call to {name}")));
             }
             match name {
                 "polyval" => one(crate::polynomial::polyval(&args[0], &args[1])?),
                 "polyder" => {
+                    if nargout == 2 {
+                        let (numerator, denominator) = crate::polynomial_options::polyder_quotient(&args[0], &args[1])?;
+                        return Ok(Some(vec![numerator, denominator]));
+                    }
                     let p = if args.len() == 2 {
                         crate::polynomial::conv(&args[0], &args[1])?
                     } else {

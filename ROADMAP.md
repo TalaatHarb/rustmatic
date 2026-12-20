@@ -5,8 +5,11 @@ Legend: [x] implemented, [ ] planned. Checked items describe the supported subse
 ## Language / introspection
 - [x] `type` (variables, built-ins, user functions; command and function form)
 - [x] `exist` for variables, user functions and built-ins; `isvarname`; `who`/`whos`
-- [ ] `exist` for files, `which`, `isa`, `class`
-- [ ] `func2str`, `str2func`, function handles (`@`), `feval`, anonymous functions
+- [x] `class` (`double`, `char`, `function_handle`) and `isa` (including `numeric`/`float`)
+- [ ] `exist` for files, `which`
+- [x] Function handles (`@name`) and anonymous functions (`@(x) ...`) with value capture, Octave-style display, `feval`, `func2str`, `str2func`, `is_function_handle`; interpreter only (the transpiler rejects them)
+- [x] `arrayfun` with uniform outputs (multiple outputs supported), `bsxfun`, and operator functions (`plus`, `minus`, `times`, `mtimes`, `power`, `eq`, `and`, `not`, `transpose`, ...)
+- [ ] `cellfun`/`structfun`, `'UniformOutput', false`, `'ErrorHandler'`, nested function handles to subfunctions
 - [x] `nargin` and `nargout` inside interpreter user functions
 - [ ] `nargin`/`nargout` checks (`nargchk`, `narginchk`), `inputname`, `isargout`
 - [x] `isequal` for two numeric matrices (string values are compared as numeric character codes)
@@ -22,29 +25,56 @@ Legend: [x] implemented, [ ] planned. Checked items describe the supported subse
 ## Elementwise math
 - [x] trig/hyperbolic, `exp log log2 log10 sqrt abs floor ceil round fix sign gamma factorial`
 - [x] `cbrt expm1 log1p exp2 nthroot isfinite primes`
-- [ ] `erf erfc erfinv`, `lgamma`, `beta`, `realsqrt`, `factor`
+- [x] `reallog`, `realsqrt` for real matrices
+- [x] Real `sech`, `csch`, `coth`, `acot`, `atand`, `acotd`, `atan2d`, `secd`, `cscd`, `cotd`
+- [x] Real `erf`, `erfc`, `erfcx`, `erfi`, `erfinv`, `erfcinv`, `dawson`, `expint` (x >= 0), `gammaln`/`lgamma`, `gammainc`, `beta`, `betaln`, `betainc`, `betaincinv` (`'lower'`/`'upper'` tails), `bincoeff`, `psi`, `ellipke`, `ellipj`, `legendre` (`unnorm`/`sch`/`norm`)
+- [x] `asind`, `acosd`, `asecd`, `acscd`, `asec`, `acsc`, `asech`, `acsch`, `acoth`, `signbit`, `pow2`, `realpow`, `chop`, `flintmax`, `perms`, `rat` (string and `[n, d]` forms), `rats`; exact `tand` at odd multiples of 90 degrees
+- [x] Bit operations on non-negative integer doubles: `bitand`, `bitor`, `bitxor`, `bitshift`, `bitcmp`, `bitget`, `bitset`
+- [ ] Complex special-function results, Bessel functions, scaled `gammainc` variants, integer-typed bit operations
+- [x] `cart2pol`, `pol2cart`, `cart2sph`, `sph2cart` for real 2-D numeric inputs
 
 ## Construction and manipulation
 - [x] `zeros ones eye rand randn randi linspace magic repmat reshape diag triu tril kron circshift colon`
 - [x] `fliplr`, `flipud`, `flip`, `horzcat`, `vertcat` for numeric matrices
 - [x] `rot90`, `vander`, `hilb`, `toeplitz`, `hankel` for real 2-D matrices
-- [ ] `logspace`, `meshgrid`, `ndgrid`, `cat`, `accumarray`; complex `toeplitz` and `hankel` and diagonal-conflict warnings
-- [ ] `unique`, `union`, `intersect`, `setdiff`, `ismember`, `sortrows`
+- [x] `isdiag`, `istril`, `istriu`, `isbanded`, and one-argument `bandwidth` for real matrices
+- [x] Finite real-scalar `logspace`; real `meshgrid` and `ndgrid` for up to two coordinates
+- [x] 2-D `cat`, `permute`, `ipermute`, `squeeze`, `shiftdim`, `rotdim`, `nonzeros`, `common_size`, `repelems`, `lookup` (with `m`/`b`/`l`/`r` options), `issorted` (modes and `'rows'`), `nth_element`, `randperm`, `rande`
+- [x] `accumarray` with 1-D/2-D subscripts, size, fill value and a function-handle reducer
+- [x] `gradient` and `del2` with optional spacings
+- [ ] N-D grids, non-finite or complex `logspace`, N-D `cat`/`accumarray`; complex `toeplitz` and `hankel` and diagonal-conflict warnings
+- [ ] Complex matrix predicates and `bandwidth` string options
+- [x] Default sorted real numeric `unique`, `union`, `intersect`, `setdiff`, `setxor`, `ismember` (first two outputs of `unique` and `ismember`)
+- [x] Real 2-D `sortrows` (including signed column selectors and row indices), `vec`, `vech`, and `blkdiag`
+- [x] Real 2-D `resize`, `shift`, `prepad`, and `postpad` with numeric padding and dimensions
+- [ ] Set-operation string options, rows, complex values, remaining index outputs, and optional `vec` dimension
 
 ## Reductions and statistics
 - [x] `sum prod mean median std var min max any all cumsum cumprod cummax cummin diff trapz sumsq range`
-- [ ] `mode`, `histc`, `cov`, `corr`, `prctile`, `quantile`, `cumtrapz`, `dot` with dims
+- [x] Real 2-D `cumtrapz`, `cov` (Octave 9.1+ two-input behavior), and `corr`
+- [x] Real 2-D `mode` and `histc` (up to two outputs), and numeric-dimension `meansq`
+- [x] Real 2-D `quantile` and `prctile`, default interpolation method, numeric dimensions 1 and 2
+- [x] Real 2-D `skewness`, `kurtosis`, `moment` (types `c`/`a`/`r` and combinations), `iqr`, `statistics`
+- [ ] Remaining `mode`, `meansq`, `quantile` and `prctile` options, `dot` with dims, complex statistics and `cov` NaN-row options
 
 ## Linear algebra
 - [x] `det inv trace norm dot cross`, `\` and `/`
 - [x] `rank`, `lu`, `qr`, `chol`, `eig`, `svd`, `pinv`, `expm`, `null`, `orth`, `cond`
+- [x] Real 2-D `polyarea` and `rectint` for polygon areas and box intersections
+- [x] Real `hess`, `schur` (quasi-triangular), `sqrtm`, `logm`, `sylvester`, `rcond`, `linsolve`, `rref`, `givens`, `planerot`, `mgorth`, `housh`, `balance`, `cholinv`, `chol2inv`, `subspace`, `condeig`
+- [x] Special matrices `pascal`, `rosser`, `wilkinson`, `hadamard` (2^k, 12·2^k, 20·2^k), `invhilb`
+- [ ] Complex `sqrtm`/`logm` results, `schur`/`balance`/`linsolve` options, `hadamard` 28·2^k
 
 ## Signal processing
 - [x] `fft`, `ifft`, `fftfreq`, `rfftfreq`, `timevec`, `fftshift`, `ifftshift`, `nextpow2`
+- [x] Real 2-D `sinc`, `unwrap` and symmetric `bartlett`, `blackman`, `hamming`, `hanning` windows
+- [x] Real 2-D zero-state `filter` (one output) and `detrend` with numeric order 0 or 1
+- [ ] Complex signal functions, filter state inputs/outputs, higher-order or string-option `detrend`, periodic windows and other window options
 
 ## Strings
 - [x] `num2str int2str mat2str sprintf str2double strcmp strcmpi strcat strrep strtrim upper lower blanks`
-- [ ] `strsplit`, `strjoin`, `strfind`, `regexp`, `regexprep`, `substr`, `fliplr` on strings, `index`, `strncmp`, `isspace`, `isdigit`, `dec2bin`, `bin2dec`
+- [x] Character-row `strfind` (including overlaps), `strncmp`, `strncmpi`, `startsWith`, `endsWith`, and ASCII character classification (`isspace`, `isdigit`, `isalpha`, `isletter`, `isalnum`, `islower`, `isupper`, `isxdigit`, `isascii`, `iscntrl`, `isgraph`, `isprint`, `ispunct`); interpreter only
+- [ ] String/cell arrays and locale-aware character classification; `strsplit`, `strjoin`, `regexp`, `regexprep`, `substr`, `fliplr` on strings, `index`, `dec2bin`, `bin2dec`
 
 ## I/O and system
 - [x] `disp printf fprintf puts input error warning tic toc time`
@@ -57,7 +87,16 @@ Legend: [x] implemented, [ ] planned. Checked items describe the supported subse
 
 ## Polynomials, interpolation and numerics
 - [x] Real polynomial `polyval` (two arguments), `polyder` (one polynomial or a product), `polyint` (optional integration constant), `compan`, and full vector `conv`
-- [ ] Remaining `polyval`, `polyder`, and `conv` forms, complex polynomial operations, `polyfit`, `roots`, `deconv`, `interp1`, `cumtrapz`, `fzero`, `quad`, `ode45`
+- [x] Real polynomial `deconv`, `polyvalm`, `polyreduce`, and `polyaffine` (finite coefficients where required)
+- [x] Real `conv` with literal `full`, `same`, and `valid` shapes; two-output `polyder` for constant denominators or nonzero constant numerators and linear denominators
+- [x] One-output real `polyfit` with finite vectors and degree less than the sample count; three-input linear `interp1` with distinct finite sample points
+- [ ] Remaining `polyval`, `polyder`, `conv`, `polyfit` and `interp1` forms, complex polynomial operations, `roots`
+
+## Functionals (function-handle driven; interpreter only)
+- [x] `fzero` (Alefeld-Potra-Shi), `fminbnd` (Brent), `fminsearch` (Nelder-Mead), `fminunc` (BFGS), `fsolve` (Levenberg-Marquardt) with `[x, fval, exitflag]`, and `lsqnonneg`
+- [x] `quad`, `quadgk` (infinite limits, waypoints), `quadl`, `quadv`, `integral` (`AbsTol`/`RelTol`/`Waypoints`), `dblquad`, `triplequad`, `integral2`
+- [x] `ode45` (Dormand-Prince) and `ode23` (Bogacki-Shampine) with `[t, y]` output and dense interpolation for multi-point `tspan`
+- [ ] `optimset`/`odeset` option structs, `Display`/`OutputFcn`/`Events`, `quadcc`, `lsode`, stiff solvers, solution-struct output
 
 ## Octave mathematical function reference
 
@@ -68,9 +107,9 @@ implementations as well as future work; the checkboxes above describe currently
 supported subsets. A category checkbox below tracks completing and reviewing Octave
 compatibility for the listed functions, not whether any implementation exists.
 Some categories depend on currently unsupported capabilities such as N-D arrays,
-sparse matrices, function handles, or cell arrays.
+sparse matrices or cell arrays.
 
-- [ ] **Bit Manipulations**
+- [x] **Bit Manipulations**
   [`bitset`](https://octave.sourceforge.io/octave/function/bitset.html), [`bitget`](https://octave.sourceforge.io/octave/function/bitget.html), [`bitand`](https://octave.sourceforge.io/octave/function/bitand.html), [`bitor`](https://octave.sourceforge.io/octave/function/bitor.html),
   [`bitxor`](https://octave.sourceforge.io/octave/function/bitxor.html), [`bitcmp`](https://octave.sourceforge.io/octave/function/bitcmp.html), [`bitshift`](https://octave.sourceforge.io/octave/function/bitshift.html).
 

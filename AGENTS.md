@@ -91,9 +91,12 @@ There is no dedicated repository lint configuration or lint script. Release buil
   these surfaces only within the interpreter/transpiler capabilities documented here and in
   `README.md`.
 - The current explicit limitations include no separate integer or logical types, no N-D
-  arrays, and no cells, structs, or function handles. 0/1 matrices act as masks by context.
+  arrays, and no cells or structs. 0/1 matrices act as masks by context. Function handles and
+  anonymous functions exist only in the interpreter (`interp_functional.rs`); callback-driven
+  numerics (`fzero`, `quad`, `ode45`, ...) take Rust closures in the core and are rejected by
+  the transpiler.
 - The transpiler is intentionally stricter than the interpreter: numeric variables and
   numeric function behavior are supported, but string variables, complex numbers, try/catch,
-  struct fields, and some interpreter-only builtins are unsupported.
+  struct fields, function handles, and some interpreter-only builtins are unsupported.
 - Tag pushes matching `v*` trigger `.github/workflows/release.yml`, publishing the script CLI
   and editor binaries for Linux, Windows, and macOS plus the bundled samples archive.

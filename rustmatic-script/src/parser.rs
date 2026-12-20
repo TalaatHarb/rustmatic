@@ -475,11 +475,41 @@ impl Parser {
             }
             Tok::Op("[") => self.matrix(),
             Tok::Op(":") => Ok(Expr::Colon),
+            Tok::Op("@") => self.handle(),
             _ => {
                 self.pos -= 1;
                 Err(self.err(format!("parse error near '{}'", self.describe())))
             }
         }
+    }
+
+    /// Parses the remainder of `@name` or `@(params) body` after the `@`.
+    fn handle(&mut self) -> PResult<Expr> {
+        if let Tok::Ident(name) = self.peek().clone() {
+            self.next();
+            return Ok(Expr::FuncHandle(name));
+        }
+        if !self.eat_op("(") {
+            return Err(self.err(format!("parse error near '@{}'", self.describe())));
+        }
+        let mut params = vec![];
+        while !self.is_op(")") {
+            if self.eat_op("~") || self.eat_op("!") {
+                params.push("~".to_string());
+            } else {
+                params.push(self.ident()?);
+            }
+            if matches!(self.peek(), Tok::Comma) { self.next(); } else if !self.is_op(")") {
+                return Err(self.err(format!("parse error: expected ')' near '{}'", self.describe())));
+            }
+        }
+        self.next();
+        let saved = (self.matrix_depth, self.index_depth);
+        self.matrix_depth = 0;
+        self.index_depth = 0;
+        let body = self.expr();
+        (self.matrix_depth, self.index_depth) = saved;
+        Ok(Expr::AnonFn(params, Box::new(body?)))
     }
 
     fn matrix(&mut self) -> PResult<Expr> {

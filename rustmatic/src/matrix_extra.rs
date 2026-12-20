@@ -101,6 +101,22 @@ pub fn hankel(column: &Matrix, row: Option<&Matrix>) -> Result<Matrix> {
     matrix_from_vec((rows, cols), output)
 }
 
+/// Returns the lower and upper bandwidth of a real matrix.
+///
+/// The lower bandwidth is the largest `i - j` among nonzero entries below
+/// the diagonal; the upper bandwidth is the largest `j - i` above it.
+/// A zero or empty matrix has both bandwidths equal to zero.
+pub fn bandwidth(matrix: &Matrix) -> (usize, usize) {
+    let (mut lower, mut upper) = (0, 0);
+    for ((i, j), &value) in matrix.indexed_iter() {
+        if value != 0.0 {
+            lower = lower.max(i.saturating_sub(j));
+            upper = upper.max(j.saturating_sub(i));
+        }
+    }
+    (lower, upper)
+}
+
 fn check_vector(vector: &Matrix, name: &str) -> Result<()> {
     if vector.nrows() != 1 && vector.ncols() != 1 {
         return Err(Error::new(format!("{name}: inputs must be vectors")));
@@ -173,6 +189,14 @@ fn matrix_from_vec(dim: (usize, usize), values: Vec<f64>) -> Result<Matrix> {
 mod tests {
     use super::*;
     use ndarray::array;
+
+    #[test]
+    fn bandwidth_measures_farthest_nonzero_diagonals() {
+        let a = array![[0.0, 0.0, 2.0], [1.0, 0.0, 0.0], [0.0, 0.0, 0.0]];
+        assert_eq!(bandwidth(&a), (1, 2));
+        assert_eq!(bandwidth(&Matrix::zeros((0, 4))), (0, 0));
+        assert_eq!(bandwidth(&array![[0.0, f64::NAN]]), (0, 1));
+    }
 
     #[test]
     fn hilbert_values_and_empty_size() {

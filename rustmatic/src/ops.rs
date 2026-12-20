@@ -59,6 +59,26 @@ pub fn neg(a: &Matrix) -> Matrix { a.mapv(|x| -x) }
 /// Returns the plain transpose `A^T`, swapping rows and columns.
 pub fn transpose(a: &Matrix) -> Matrix { a.t().to_owned() }
 
+/// Computes the elementwise natural logarithm, rejecting negative real inputs.
+///
+/// Zero maps to negative infinity; NaNs remain NaN. The input's shape is preserved.
+pub fn reallog(a: &Matrix) -> Result<Matrix> {
+    if a.iter().any(|&value| value < 0.0) {
+        return Err(Error::new("reallog: produced complex result"));
+    }
+    Ok(a.mapv(f64::ln))
+}
+
+/// Computes the elementwise real square root, rejecting negative real inputs.
+///
+/// NaNs remain NaN and the input's shape is preserved.
+pub fn realsqrt(a: &Matrix) -> Result<Matrix> {
+    if a.iter().any(|&value| value < 0.0) {
+        return Err(Error::new("realsqrt: produced complex result"));
+    }
+    Ok(a.mapv(f64::sqrt))
+}
+
 /// Octave `mod`: result has the sign of the divisor.
 pub fn modulo(a: &Matrix, b: &Matrix) -> Result<Matrix> {
     broadcast(a, b, "mod", |x, y| if y == 0.0 { x } else { x - (x / y).floor() * y })
@@ -146,7 +166,7 @@ pub fn unary(name: &str) -> Option<fn(f64) -> f64> {
         "cot" => |x| 1.0 / x.tan(),
         "sind" => |x| if x % 180.0 == 0.0 { 0.0 } else { x.to_radians().sin() },
         "cosd" => |x| if (x - 90.0) % 180.0 == 0.0 { 0.0 } else { x.to_radians().cos() },
-        "tand" => |x| if x % 180.0 == 0.0 { 0.0 } else { x.to_radians().tan() },
+        "tand" => |x| if x % 180.0 == 0.0 { 0.0 } else if (x - 90.0) % 180.0 == 0.0 { if (x - 90.0) % 360.0 == 0.0 { f64::INFINITY } else { f64::NEG_INFINITY } } else { x.to_radians().tan() },
         "deg2rad" => f64::to_radians,
         "rad2deg" => f64::to_degrees,
         "exp" => f64::exp,
@@ -252,7 +272,18 @@ mod tests {
     fn special_functions() {
         assert!((unary("factorial").unwrap()(5.0) - 120.0).abs() < 1e-9);
         assert_eq!(unary("sind").unwrap()(180.0), 0.0);
+        assert_eq!(unary("tand").unwrap()(90.0), f64::INFINITY);
+        assert_eq!(unary("tand").unwrap()(-90.0), f64::NEG_INFINITY);
         assert!(is_prime(13.0) && !is_prime(15.0));
         assert_eq!(lcm(4.0, 6.0), 12.0);
+    }
+
+    #[test]
+    fn real_functions_preserve_shape_and_reject_negative_values() {
+        assert_eq!(realsqrt(&array![[0.0, 4.0], [9.0, 16.0]]).unwrap(), array![[0.0, 2.0], [3.0, 4.0]]);
+        assert_eq!(reallog(&scalar(0.0)).unwrap()[[0, 0]], f64::NEG_INFINITY);
+        assert!(realsqrt(&array![[1.0, -1.0]]).is_err());
+        assert!(reallog(&array![[1.0, -1.0]]).is_err());
+        assert!(reallog(&scalar(f64::NAN)).unwrap()[[0, 0]].is_nan());
     }
 }

@@ -12,6 +12,9 @@ use std::io::{BufRead, Write};
 use std::rc::Rc;
 use std::time::Instant;
 
+#[path = "interp_functional.rs"]
+mod functional;
+
 /// Builtins implemented in this crate rather than in the core `rustmatic::builtin`.
 const INTERP_BUILTINS: &[&str] = &[
     "disp", "display", "printf", "fprintf", "puts", "fputs", "fdisp", "sprintf", "error", "warning", "input", "exit", "quit",
@@ -20,6 +23,8 @@ const INTERP_BUILTINS: &[&str] = &[
     "title", "xlabel", "ylabel", "legend", "print", "saveas", "ischar", "isnumeric", "isreal", "islogical", "iscell",
     "isstruct", "num2str", "int2str", "mat2str", "str2double", "str2num", "strcmp", "strcmpi", "strcat", "strrep", "strtrim",
     "upper", "toupper", "lower", "tolower", "blanks", "repmat", "char", "double", "type", "who", "whos", "exist", "isvarname", "clearvars",
+    "strfind", "strncmp", "strncmpi", "startsWith", "endsWith", "isspace", "isdigit", "isalpha", "isletter", "isalnum",
+    "islower", "isupper", "isxdigit", "isascii", "iscntrl", "isgraph", "isprint", "ispunct",
     "fft", "ifft", "real", "imag", "conj", "angle", "arg", "complex", "iscomplex", "i", "j", "I", "J",
     "eig", "lu", "qr", "chol", "svd", "rank", "pinv", "null", "orth", "expm", "cond",
 ];
@@ -37,12 +42,33 @@ const SHAPE: &[&str] = &[
 
 type RResult<T> = Result<T, ScriptError>;
 
-/// A runtime value: a numeric matrix, a complex matrix or a character row vector.
+/// A runtime value: a numeric matrix, a complex matrix, a character row vector or a
+/// function handle.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Value {
     Num(Matrix),
     Cx(CMatrix),
     Str(String),
+    Func(Rc<Handle>),
+}
+
+/// The target of a function handle.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Handle {
+    /// `@name`: resolved when called, so user functions shadow builtins as in direct calls.
+    Named(String),
+    /// `@(params) body`, with the variables it referenced captured at creation time.
+    Anon { params: Vec<String>, body: Expr, captured: Vec<(String, Value)> },
+}
+
+impl Handle {
+    /// Octave `func2str` text: `name` for named handles, `@(x) body` for anonymous ones.
+    pub fn text(&self) -> String {
+        match self {
+            Handle::Named(n) => n.clone(),
+            Handle::Anon { params, body, .. } => Expr::AnonFn(params.clone(), Box::new(body.clone())).to_source(),
+        }
+    }
 }
 
 impl Value {
@@ -69,6 +95,7 @@ impl Value {
             Value::Num(m) => m.clone(),
             Value::Cx(c) => c.re.clone(),
             Value::Str(s) => rustmatic::row(s.chars().map(|c| c as u32 as f64).collect()),
+            Value::Func(_) => Matrix::zeros((0, 0)),
         }
     }
 
@@ -77,7 +104,24 @@ impl Value {
             Value::Str(s) => Ok(s.clone()),
             Value::Num(m) => Ok(m.iter().map(|&c| char::from_u32(c as u32).unwrap_or('?')).collect()),
             Value::Cx(_) => Err(ScriptError::runtime("complex values cannot be used as text")),
+            Value::Func(_) => Err(ScriptError::runtime("function handles cannot be used as text")),
         }
+    }
+}
+
+/// Octave display of a handle variable: inline for named handles, blank-line framed for anonymous ones.
+fn display_handle(name: &str, h: &Handle) -> String {
+    match h {
+        Handle::Named(n) => format!("{name} = @{n}\n"),
+        anon => format!("{name} =\n\n{}\n\n", anon.text()),
+    }
+}
+
+/// Display text of a handle: `@name` or the anonymous function source.
+fn format_handle(h: &Handle) -> String {
+    match h {
+        Handle::Named(n) => format!("@{n}"),
+        anon => anon.text(),
     }
 }
 
@@ -97,6 +141,7 @@ fn preview(v: &Value) -> String {
             format!("[{}]", rows.join("; "))
         }
         Value::Str(s) => format!("'{}'", s.chars().take(20).collect::<String>()),
+        Value::Func(h) => format_handle(h),
         _ => String::new(),
     }
 }
@@ -156,6 +201,7 @@ impl Interpreter {
                     Value::Num(m) => format!("{}x{} double", m.nrows(), m.ncols()),
                     Value::Cx(c) => format!("{}x{} complex", c.dim().0, c.dim().1),
                     Value::Str(s) => format!("1x{} char", s.chars().count()),
+                    Value::Func(_) => "1x1 function_handle".to_string(),
                 };
                 (k.clone(), desc)
             })
@@ -185,6 +231,7 @@ impl Interpreter {
                 Value::Num(m) => m.len() * 8,
                 Value::Cx(c) => c.re.len() * 16,
                 Value::Str(s) => s.chars().count(),
+                Value::Func(_) => 0,
             };
             out.push_str(&format!("  {n:<10}  {size:<10}  {bytes:>6}  {class}\n"));
         }
@@ -205,7 +252,7 @@ impl Interpreter {
     fn exist_code(&self, name: &str) -> f64 {
         if self.lookup(name).is_some() { 1.0 }
         else if self.functions.contains_key(name) { 103.0 }
-        else if INTERP_BUILTINS.contains(&name) || !matches!(builtin::call(name, &[], 0), Ok(None)) { 5.0 }
+        else if INTERP_BUILTINS.contains(&name) || functional::FUNCTIONAL_BUILTINS.contains(&name) || !matches!(builtin::call(name, &[], 0), Ok(None)) { 5.0 }
         else { 0.0 }
     }
 
@@ -266,6 +313,7 @@ impl Interpreter {
             Some(Value::Num(m)) => format::display_matrix(name, m),
             Some(Value::Cx(c)) => format::display_cmatrix(name, c),
             Some(Value::Str(s)) => format!("{name} = {s}\n"),
+            Some(Value::Func(h)) => display_handle(name, h),
             None => return Ok(()),
         };
         self.write(&text)
@@ -417,6 +465,7 @@ impl Interpreter {
                 Value::Num(m) => format::display_matrix(name, m),
                 Value::Cx(c) => format::display_cmatrix(name, c),
                 Value::Str(s) => format!("{name} = {s}\n"),
+                Value::Func(h) => display_handle(name, h),
             };
             return Ok(format!("{name} is a variable\n\n{shown}\n"));
         }
@@ -424,7 +473,7 @@ impl Interpreter {
             let src = self.func_src.get(name).cloned().unwrap_or_else(|| format!("function {}", f.name));
             return Ok(format!("{name} is the command-line function:\n\n{src}\n\n"));
         }
-        if INTERP_BUILTINS.contains(&name) || !matches!(builtin::call(name, &[], 0), Ok(None)) {
+        if INTERP_BUILTINS.contains(&name) || functional::FUNCTIONAL_BUILTINS.contains(&name) || !matches!(builtin::call(name, &[], 0), Ok(None)) {
             return Ok(format!("{name} is a built-in function\n"));
         }
         Err(ScriptError::runtime(format!("type: '{name}' undefined")))
@@ -436,6 +485,9 @@ impl Interpreter {
             return Ok(());
         };
         let base = self.lookup(&target.name).cloned().unwrap_or(Value::Num(Matrix::zeros((0, 0))));
+        if matches!(base, Value::Func(_)) || matches!(value, Value::Func(_)) {
+            return Err(ScriptError::runtime("operator = undefined for indexed function handle assignment"));
+        }
         let base_is_str = matches!(base, Value::Str(_));
         let base_m = base.matrix();
         let idx_vals = self.eval_indices(indices, &base_m)?;
@@ -488,18 +540,83 @@ impl Interpreter {
             }
             Expr::Index(base, args) => {
                 if let Expr::Ident(name) = &**base {
-                    if let Some(v) = self.lookup(name).cloned() { return Ok(vec![self.index_value(&v, args)?]); }
-                    let mut vals = Vec::with_capacity(args.len());
-                    for a in args {
-                        vals.push(self.eval(a)?);
+                    if let Some(v) = self.lookup(name).cloned() {
+                        if let Value::Func(h) = v {
+                            let vals = self.eval_args(args)?;
+                            return self.call_handle(&h, vals, nargout);
+                        }
+                        return Ok(vec![self.index_value(&v, args)?]);
                     }
+                    let vals = self.eval_args(args)?;
                     return self.call(name, vals, nargout);
                 }
                 let v = self.eval(base)?;
+                if let Value::Func(h) = v {
+                    let vals = self.eval_args(args)?;
+                    return self.call_handle(&h, vals, nargout);
+                }
                 Ok(vec![self.index_value(&v, args)?])
             }
             _ => Ok(vec![self.eval_single(e)?]),
         }
+    }
+
+    fn eval_args(&mut self, args: &[Expr]) -> RResult<Vec<Value>> {
+        let mut vals = Vec::with_capacity(args.len());
+        for a in args {
+            if matches!(a, Expr::Colon) {
+                vals.push(Value::Str(":".into()));
+            } else {
+                vals.push(self.eval(a)?);
+            }
+        }
+        Ok(vals)
+    }
+
+    /// Creates an anonymous function value, capturing the current values of the variables
+    /// its body references (other than its own parameters).
+    fn make_anon(&mut self, params: &[String], body: &Expr) -> Value {
+        let mut names = vec![];
+        collect_idents(body, &mut names);
+        let mut captured = vec![];
+        for n in names {
+            if params.contains(&n) || captured.iter().any(|(c, _): &(String, Value)| *c == n) { continue; }
+            if let Some(v) = self.lookup(&n) { captured.push((n, v.clone())); }
+        }
+        Value::Func(Rc::new(Handle::Anon { params: params.to_vec(), body: body.clone(), captured }))
+    }
+
+    /// Calls a function handle with already-evaluated arguments.
+    pub fn call_handle(&mut self, h: &Handle, args: Vec<Value>, nargout: usize) -> RResult<Vec<Value>> {
+        match h {
+            Handle::Named(name) => self.call(name, args, nargout),
+            Handle::Anon { params, body, captured } => {
+                let variadic = params.last().is_some_and(|p| p == "varargin");
+                if args.len() > params.len() && !variadic {
+                    return Err(ScriptError::runtime("@<anonymous>: function called with too many inputs"));
+                }
+                if self.frames.len() >= MAX_DEPTH {
+                    return Err(ScriptError::runtime("max_recursion_depth exceeded"));
+                }
+                let mut vars: HashMap<String, Value> = captured.iter().cloned().collect();
+                for (p, a) in params.iter().zip(args) {
+                    if p != "~" { vars.insert(p.clone(), a); }
+                }
+                self.frames.push(Frame { vars });
+                let res = self.eval_multi(body, nargout);
+                self.frames.pop();
+                res
+            }
+        }
+    }
+
+    /// Calls a handle expecting one value, as numeric functionals do.
+    fn call_handle1(&mut self, h: &Handle, args: Vec<Value>) -> RResult<Value> {
+        let mut r = self.call_handle(h, args, 1)?;
+        if r.is_empty() {
+            return Err(ScriptError::runtime(format!("{}: function returned no value", format_handle(h))));
+        }
+        Ok(r.remove(0))
     }
 
     fn index_value(&mut self, v: &Value, args: &[Expr]) -> RResult<Value> {
@@ -522,6 +639,7 @@ impl Interpreter {
             Expr::End => return Err(ScriptError::runtime("'end': nonconformant arguments")),
             Expr::Unary(op, inner) => {
                 let v = self.eval(inner)?;
+                no_func(&v, "unary operator")?;
                 if let Value::Cx(c) = &v {
                     return Ok(match op {
                         UnOp::Neg => Value::Cx(c.neg()),
@@ -548,6 +666,8 @@ impl Interpreter {
             }
             Expr::Binary(op, a, b) => {
                 let (av, bv) = (self.eval(a)?, self.eval(b)?);
+                no_func(&av, &format!("binary operator '{}'", op.symbol()))?;
+                no_func(&bv, &format!("binary operator '{}'", op.symbol()))?;
                 if let (BinOp::Eq | BinOp::Ne, Value::Str(x), Value::Str(y)) = (op, &av, &bv) {
                     if x.chars().count() != y.chars().count() {
                         return Err(ScriptError::runtime(format!(
@@ -562,6 +682,7 @@ impl Interpreter {
             }
             Expr::Transpose(inner, conj) => match self.eval(inner)? {
                 Value::Cx(c) => Value::Cx(if *conj { c.ctranspose() } else { c.transpose() }),
+                Value::Func(_) => return Err(ScriptError::runtime("transpose not defined for function handle")),
                 s => Value::Num(ops::transpose(&s.matrix())),
             },
             Expr::Range(a, step, b) => {
@@ -579,6 +700,8 @@ impl Interpreter {
                 }
             }
             Expr::Matrix(rows) => self.matrix_literal(rows)?,
+            Expr::FuncHandle(name) => Value::Func(Rc::new(Handle::Named(name.clone()))),
+            Expr::AnonFn(params, body) => self.make_anon(params, body),
             Expr::Ident(_) | Expr::Index(..) => unreachable!("handled by eval_multi"),
         })
     }
@@ -587,6 +710,9 @@ impl Interpreter {
         let mut row_vals: Vec<Vec<Value>> = vec![];
         for r in rows {
             row_vals.push(r.iter().map(|e| self.eval(e)).collect::<RResult<_>>()?);
+        }
+        for v in row_vals.iter().flatten() {
+            no_func(v, "concatenation")?;
         }
         let any_str = row_vals.iter().flatten().any(|v| matches!(v, Value::Str(_)));
         if any_str && row_vals.len() <= 1 {
@@ -622,6 +748,38 @@ fn substitute_end(e: &Expr, end: f64, is_var: &dyn Fn(&str) -> bool) -> Expr {
         }
         Expr::Matrix(rows) => Expr::Matrix(rows.iter().map(|r| r.iter().map(|x| substitute_end(x, end, is_var)).collect()).collect()),
         other => other.clone(),
+    }
+}
+
+fn no_func(v: &Value, what: &str) -> RResult<()> {
+    if matches!(v, Value::Func(_)) {
+        return Err(ScriptError::runtime(format!("{what} not implemented for 'function handle' operations")));
+    }
+    Ok(())
+}
+
+/// Collects every identifier referenced by an expression (used for anonymous-function captures).
+fn collect_idents(e: &Expr, out: &mut Vec<String>) {
+    match e {
+        Expr::Ident(n) => out.push(n.clone()),
+        Expr::Unary(_, a) | Expr::Transpose(a, _) | Expr::Field(a, _) => collect_idents(a, out),
+        Expr::Binary(_, a, b) => { collect_idents(a, out); collect_idents(b, out); }
+        Expr::Range(a, s, b) => {
+            collect_idents(a, out);
+            if let Some(s) = s { collect_idents(s, out); }
+            collect_idents(b, out);
+        }
+        Expr::Index(base, args) => {
+            collect_idents(base, out);
+            args.iter().for_each(|a| collect_idents(a, out));
+        }
+        Expr::Matrix(rows) => rows.iter().flatten().for_each(|a| collect_idents(a, out)),
+        Expr::AnonFn(params, body) => {
+            let mut inner = vec![];
+            collect_idents(body, &mut inner);
+            out.extend(inner.into_iter().filter(|n| !params.contains(n)));
+        }
+        _ => {}
     }
 }
 
@@ -777,12 +935,30 @@ fn text_of(args: &[Value], i: usize, fname: &str) -> RResult<String> {
     args.get(i).ok_or_else(|| ScriptError::runtime(format!("Invalid call to {fname}")))?.text()
 }
 
+fn string_arg<'a>(args: &'a [Value], i: usize, name: &str) -> RResult<&'a str> {
+    match args.get(i) {
+        Some(Value::Str(s)) => Ok(s),
+        _ => Err(ScriptError::runtime(format!("{name}: expected a character row vector"))),
+    }
+}
+
+fn string_flag(value: &Value, name: &str) -> RResult<bool> {
+    if let Value::Num(m) = value {
+        let n = rustmatic::as_scalar(m)?;
+        if n == 0.0 || n == 1.0 {
+            return Ok(n != 0.0);
+        }
+    }
+    Err(ScriptError::runtime(format!("{name}: option must be a scalar 0 or 1")))
+}
+
 fn fmt_args(args: &[Value]) -> Vec<FmtArg> {
     args.iter()
         .flat_map(|a| match a {
             Value::Str(s) => vec![FmtArg::Str(s.clone())],
             Value::Num(m) => format::matrix_args(m),
             Value::Cx(c) => format::cmatrix_args(c),
+            Value::Func(h) => vec![FmtArg::Str(format_handle(h))],
         })
         .collect()
 }
@@ -801,6 +977,7 @@ fn num2str(v: &Value, extra: Option<&Value>) -> RResult<String> {
             Ok(format!("{}{sign}{}i", num2str_real(&rustmatic::scalar(r), extra)?, num2str_real(&rustmatic::scalar(i.abs()), extra)?))
         }
         Value::Cx(_) => Err(ScriptError::runtime("num2str: only scalar complex values are supported")),
+        Value::Func(_) => Err(ScriptError::runtime("num2str: X must be a numeric, logical, or character array")),
     }
 }
 
@@ -809,7 +986,7 @@ fn num2str_real(m: &Matrix, extra: Option<&Value>) -> RResult<String> {
         match extra {
             Some(Value::Str(f)) => format::sprintf(f, &[FmtArg::Num(x)]),
             Some(Value::Num(p)) => format::fmt_g(x, p.iter().next().copied().unwrap_or(5.0) as usize, false),
-            Some(Value::Cx(_)) => format::fmt_g(x, 5, false),
+            Some(Value::Cx(_)) | Some(Value::Func(_)) => format::fmt_g(x, 5, false),
             None if x.fract() == 0.0 && x.is_finite() => format!("{}", x as i64),
             None if !x.is_finite() => format::fmt_g(x, 5, false),
             None => {
@@ -840,12 +1017,23 @@ impl Interpreter {
         if let Some(f) = self.functions.get(name).cloned() {
             return self.call_user(&f, args, nargout);
         }
-        if matches!(name, "polyval" | "polyder" | "polyint" | "conv" | "compan" | "hilb" | "vander" | "rot90" | "toeplitz" | "hankel") {
+        if let Some(r) = self.call_functional(name, &args, nargout)? {
+            return Ok(r);
+        }
+        if name == "conv" && args.len() == 3 {
+            if nargout > 1 { return Err(ScriptError::runtime("Invalid call to conv")); }
+            if let (Value::Num(a), Value::Num(b), Value::Str(shape)) = (&args[0], &args[1], &args[2]) {
+                return Ok(vec![Value::Num(rustmatic::polynomial_options::conv_shape(a, b, shape)?)]);
+            }
+            return Err(ScriptError::runtime("conv: expected two real vectors and a shape string"));
+        }
+        if matches!(name, "polyval" | "polyder" | "polyint" | "conv" | "compan" | "deconv" | "polyvalm" | "polyreduce" | "polyaffine" | "hilb" | "vander" | "rot90" | "toeplitz" | "hankel" | "reallog" | "realsqrt" | "bandwidth" | "isdiag" | "istril" | "istriu" | "isbanded" | "logspace" | "meshgrid" | "ndgrid" | "unique" | "union" | "intersect" | "setdiff" | "setxor" | "ismember" | "cumtrapz" | "cov" | "corr" | "cart2pol" | "pol2cart" | "cart2sph" | "sph2cart" | "sech" | "csch" | "coth" | "acot" | "atand" | "acotd" | "secd" | "cscd" | "cotd" | "atan2d" | "polyarea" | "rectint" | "interp1" | "polyfit" | "sinc" | "unwrap" | "bartlett" | "blackman" | "hamming" | "hanning" | "sortrows" | "vec" | "vech" | "blkdiag" | "mode" | "histc" | "meansq" | "filter" | "detrend" | "resize" | "shift" | "prepad" | "postpad" | "quantile" | "prctile") {
             for arg in &args {
                 match arg {
                     Value::Num(_) => {}
                     Value::Cx(_) => return Err(ScriptError::runtime(format!("{name}: complex arguments are not supported"))),
                     Value::Str(_) => return Err(ScriptError::runtime(format!("{name}: string arguments are not supported"))),
+                    Value::Func(_) => return Err(ScriptError::runtime(format!("{name}: wrong type argument 'function handle'"))),
                 }
             }
         }
@@ -1010,6 +1198,7 @@ impl Interpreter {
                     Value::Str(s) => format!("{s}\n"),
                     Value::Num(m) => format::disp_matrix(m),
                     Value::Cx(c) => format::disp_cmatrix(c),
+                    Value::Func(h) => format!("{}\n", format_handle(h)),
                 };
                 self.write(&text)?;
                 none
@@ -1022,12 +1211,13 @@ impl Interpreter {
                 }
                 Self::ensure_nonempty(rest, name)?;
                 let text = match name {
-                    "fdisp" => match &rest[0] { Value::Str(s) => format!("{s}\n"), Value::Num(m) => format::disp_matrix(m), Value::Cx(c) => format::disp_cmatrix(c) },
+                    "fdisp" => match &rest[0] { Value::Str(s) => format!("{s}\n"), Value::Num(m) => format::disp_matrix(m), Value::Cx(c) => format::disp_cmatrix(c), Value::Func(h) => format!("{}\n", format_handle(h)) },
                     "puts" | "fputs" => rest[0].text()?,
                     _ => match &rest[0] {
                         Value::Str(f) => format::sprintf(f, &fmt_args(&rest[1..])),
                         Value::Num(m) => format::sprintf("%g\n", &format::matrix_args(m)),
                         Value::Cx(c) => format::sprintf("%g\n", &format::cmatrix_args(c)),
+                        Value::Func(_) => return Err(ScriptError::runtime(format!("{name}: format TEMPLATE must be a string"))),
                     },
                 };
                 if fid == 2.0 { eprint!("{text}"); } else { self.write(&text)?; }
@@ -1167,6 +1357,78 @@ impl Interpreter {
                     _ => false,
                 };
                 boolean(eq)
+            }
+            "strncmp" | "strncmpi" => {
+                if args.len() != 3 || nargout > 1 { return Err(ScriptError::runtime(format!("Invalid call to {name}"))); }
+                let a = string_arg(args, 0, name)?;
+                let b = string_arg(args, 1, name)?;
+                let Value::Num(length) = &args[2] else { return Err(ScriptError::runtime(format!("{name}: N must be numeric"))); };
+                let n = builtin_len(length, name)?;
+                let a = a.chars().take(n);
+                let b = b.chars().take(n);
+                boolean(if name == "strncmpi" {
+                    a.map(|c| c.to_ascii_lowercase()).eq(b.map(|c| c.to_ascii_lowercase()))
+                } else { a.eq(b) })
+            }
+            "strfind" => {
+                if !matches!(args.len(), 2 | 4) || nargout > 1 { return Err(ScriptError::runtime("Invalid call to strfind")); }
+                let text: Vec<char> = string_arg(args, 0, name)?.chars().collect();
+                let pattern: Vec<char> = string_arg(args, 1, name)?.chars().collect();
+                let overlap = if args.len() == 4 {
+                    if !string_arg(args, 2, name)?.eq_ignore_ascii_case("overlaps") {
+                        return Err(ScriptError::runtime("strfind: only the overlaps option is supported"));
+                    }
+                    string_flag(&args[3], name)?
+                } else { true };
+                let mut matches = Vec::new();
+                if !pattern.is_empty() && pattern.len() <= text.len() {
+                    let mut i = 0;
+                    while i <= text.len() - pattern.len() {
+                        if text[i..i + pattern.len()] == pattern {
+                            matches.push((i + 1) as f64);
+                            i += if overlap { 1 } else { pattern.len() };
+                        } else { i += 1; }
+                    }
+                }
+                one(Value::Num(rustmatic::row(matches)))
+            }
+            "startsWith" | "endsWith" => {
+                if !matches!(args.len(), 2 | 4) || nargout > 1 { return Err(ScriptError::runtime(format!("Invalid call to {name}"))); }
+                let mut text = string_arg(args, 0, name)?.to_owned();
+                let mut pattern = string_arg(args, 1, name)?.to_owned();
+                if args.len() == 4 {
+                    if !string_arg(args, 2, name)?.eq_ignore_ascii_case("IgnoreCase") {
+                        return Err(ScriptError::runtime(format!("{name}: only IgnoreCase is supported")));
+                    }
+                    if string_flag(&args[3], name)? {
+                        text.make_ascii_lowercase();
+                        pattern.make_ascii_lowercase();
+                    }
+                }
+                boolean(if name == "startsWith" { text.starts_with(&pattern) } else { text.ends_with(&pattern) })
+            }
+            "isspace" | "isdigit" | "isalpha" | "isletter" | "isalnum" | "islower" | "isupper" |
+            "isxdigit" | "isascii" | "iscntrl" | "isgraph" | "isprint" | "ispunct" => {
+                if args.len() != 1 || nargout > 1 { return Err(ScriptError::runtime(format!("Invalid call to {name}"))); }
+                let text = string_arg(args, 0, name)?;
+                let values = text.chars().map(|c| {
+                    let yes = match name {
+                        "isspace" => matches!(c, ' ' | '\t' | '\n' | '\r' | '\u{000b}' | '\u{000c}'),
+                        "isdigit" => c.is_ascii_digit(),
+                        "isalpha" | "isletter" => c.is_ascii_alphabetic(),
+                        "isalnum" => c.is_ascii_alphanumeric(),
+                        "islower" => c.is_ascii_lowercase(),
+                        "isupper" => c.is_ascii_uppercase(),
+                        "isxdigit" => c.is_ascii_hexdigit(),
+                        "isascii" => c.is_ascii(),
+                        "iscntrl" => c.is_ascii_control(),
+                        "isgraph" => c.is_ascii_graphic(),
+                        "isprint" => c.is_ascii_graphic() || c == ' ',
+                        _ => c.is_ascii_punctuation(),
+                    };
+                    u8::from(yes) as f64
+                }).collect();
+                one(Value::Num(rustmatic::row(values)))
             }
             "strcat" => one(Value::Str(args.iter().map(|a| a.text()).collect::<RResult<Vec<_>>>()?.concat())),
             "strrep" => one(Value::Str(text_of(args, 0, name)?.replace(&text_of(args, 1, name)?, &text_of(args, 2, name)?))),

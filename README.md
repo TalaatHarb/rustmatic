@@ -115,6 +115,7 @@ Rules of thumb:
 - Complex numbers: literals `3+4i`, `i`/`j`, `complex real imag conj abs angle`, complex arithmetic (`+ - * / .^ '` and `.'`), `exp log sqrt` (negative reals give complex results), indexing, concatenation and display; results narrow to real when every imaginary part is zero. Not supported by the transpiler.
 - Linear algebra (real and complex): `eig` (`[V,D] = eig(A)`), `lu`, `qr` (`qr(A,0)` economy), `chol` (`[R,p] = chol(A)`), `svd` (`[U,S,V] = svd(A)`), `rank pinv null orth expm cond det inv`, complex `\` `/` and matrix powers (`A^-1`, `A^0.5`).
 - Signal processing: `fft(x[, n])`, `ifft(x[, n])` (complex results as in Octave), `fftfreq rfftfreq timevec fftshift ifftshift nextpow2`.
+- Function handles: `@sin`, anonymous functions `@(x) x.^2 + a` (capturing `a`), `feval`, `func2str`, `str2func`, `arrayfun`, `bsxfun`, `accumarray(..., @fn)`; functionals `fzero fminbnd fminsearch fminunc fsolve`, `quad quadgk quadl quadv integral dblquad triplequad integral2`, `ode45 ode23`. Interpreter only.
 - Plotting extras: `subplot(r, c, k)`, `xlim`/`ylim`, and several series per graph (`plot(x, y1, 'r', x, y2, 'b')` or `hold on`).
 - Math: arithmetic with broadcasting, `* / \ ^` matrix ops, elementwise ops, comparisons, logic, `zeros ones eye rand linspace magic`, `size reshape repmat diag`, `sum prod mean median std var min max sort find cumsum`, `det inv trace norm dot cross`, rounding, `mod`, `gcd`, `lcm`, `factorial`, ...
 - Trigonometry: `sin cos tan asin acos atan atan2 sinh cosh tanh`, `pi`.
@@ -122,12 +123,12 @@ Rules of thumb:
 
 ## Known limitations
 
-There are no cells, general structs, function handles, N-D arrays, or separate
+There are no cells, general structs, N-D arrays, or separate
 integer types. There is no separate logical type: 0/1 arrays whose length matches
 the indexed extent act as masks. Complex numbers are supported by the interpreter,
 but not the transpiler. The transpiler is stricter than the interpreter: it supports
 only numeric variables, allows string literals only as arguments to I/O and plot
-calls, and rejects `try/catch`, string variables, and struct fields with a
+calls, and rejects `try/catch`, string variables, struct fields, and function handles with a
 `transpile: ...` error.
 
 ## Releases

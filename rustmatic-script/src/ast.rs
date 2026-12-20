@@ -33,6 +33,139 @@ pub enum Expr {
     Index(Box<Expr>, Vec<Expr>),
     Field(Box<Expr>, String),
     Matrix(Vec<Vec<Expr>>),
+    /// Named function handle `@name`.
+    FuncHandle(String),
+    /// Anonymous function `@(params) body`.
+    AnonFn(Vec<String>, Box<Expr>),
+}
+
+impl BinOp {
+    /// Source spelling of the operator.
+    pub fn symbol(self) -> &'static str {
+        use BinOp::*;
+        match self {
+            Add => "+", Sub => "-", Mul => "*", Div => "/", LDiv => "\\", Pow => "^", EMul => ".*", EDiv => "./", ELDiv => ".\\", EPow => ".^",
+            Eq => "==", Ne => "!=", Lt => "<", Le => "<=", Gt => ">", Ge => ">=", And => "&", Or => "|", AndAnd => "&&", OrOr => "||",
+        }
+    }
+
+    fn precedence(self) -> u8 {
+        use BinOp::*;
+        match self {
+            OrOr => 0,
+            AndAnd => 1,
+            Or => 2,
+            And => 3,
+            Eq | Ne | Lt | Le | Gt | Ge => 4,
+            Add | Sub => 6,
+            Mul | Div | LDiv | EMul | EDiv | ELDiv => 7,
+            Pow | EPow => 9,
+        }
+    }
+}
+
+impl Expr {
+    fn precedence(&self) -> u8 {
+        match self {
+            Expr::Binary(op, ..) => op.precedence(),
+            Expr::Range(..) => 5,
+            Expr::Unary(..) => 8,
+            Expr::AnonFn(..) => 0,
+            _ => 10,
+        }
+    }
+
+    fn write_child(&self, child: &Expr, min: u8, out: &mut String) {
+        if child.precedence() < min {
+            out.push('(');
+            child.write_source(out);
+            out.push(')');
+        } else {
+            child.write_source(out);
+        }
+    }
+
+    fn write_list(items: &[Expr], out: &mut String) {
+        for (i, a) in items.iter().enumerate() {
+            if i > 0 { out.push_str(", "); }
+            a.write_source(out);
+        }
+    }
+
+    /// Appends Octave-style source text for the expression, inserting the parentheses
+    /// needed to preserve its structure. Binary operators are spaced and calls are written
+    /// as `name (args)`, matching Octave's `func2str` formatting.
+    pub fn write_source(&self, out: &mut String) {
+        match self {
+            Expr::Num(n) => out.push_str(&format_number(*n)),
+            Expr::Imag(n) => { out.push_str(&format_number(*n)); out.push('i'); }
+            Expr::Str(s) => { out.push('\''); out.push_str(&s.replace('\'', "''")); out.push('\''); }
+            Expr::Ident(n) => out.push_str(n),
+            Expr::Colon => out.push(':'),
+            Expr::End => out.push_str("end"),
+            Expr::Unary(op, e) => {
+                out.push_str(match op { UnOp::Neg => "-", UnOp::Plus => "+", UnOp::Not => "!" });
+                self.write_child(e, 8, out);
+            }
+            Expr::Binary(op, a, b) => {
+                let p = op.precedence();
+                self.write_child(a, p, out);
+                out.push(' ');
+                out.push_str(op.symbol());
+                out.push(' ');
+                self.write_child(b, p + 1, out);
+            }
+            Expr::Transpose(e, conj) => {
+                self.write_child(e, 10, out);
+                out.push_str(if *conj { "'" } else { ".'" });
+            }
+            Expr::Range(a, step, b) => {
+                self.write_child(a, 6, out);
+                out.push(':');
+                if let Some(s) = step { self.write_child(s, 6, out); out.push(':'); }
+                self.write_child(b, 6, out);
+            }
+            Expr::Index(base, args) => {
+                self.write_child(base, 10, out);
+                out.push_str(" (");
+                Self::write_list(args, out);
+                out.push(')');
+            }
+            Expr::Field(base, name) => {
+                self.write_child(base, 10, out);
+                out.push('.');
+                out.push_str(name);
+            }
+            Expr::Matrix(rows) => {
+                out.push('[');
+                for (i, r) in rows.iter().enumerate() {
+                    if i > 0 { out.push_str("; "); }
+                    Self::write_list(r, out);
+                }
+                out.push(']');
+            }
+            Expr::FuncHandle(n) => { out.push('@'); out.push_str(n); }
+            Expr::AnonFn(params, body) => {
+                out.push_str("@(");
+                out.push_str(&params.join(", "));
+                out.push_str(") ");
+                body.write_source(out);
+            }
+        }
+    }
+
+    /// Octave-style source text for the expression (see [`Expr::write_source`]).
+    pub fn to_source(&self) -> String {
+        let mut s = String::new();
+        self.write_source(&mut s);
+        s
+    }
+}
+
+fn format_number(n: f64) -> String {
+    if n.is_infinite() { return if n > 0.0 { "Inf".into() } else { "-Inf".into() }; }
+    if n.is_nan() { return "NaN".into(); }
+    format!("{n}")
 }
 
 #[derive(Debug, Clone, PartialEq)]

@@ -89,6 +89,70 @@ pub fn call(name: &str, args: &[Matrix], nargout: usize) -> Result<Option<Vec<Ma
         return one(Matrix::from_elem((r, cc), c));
     }
     match name {
+        "polyval" | "polyder" | "polyint" | "conv" | "compan" => {
+            let valid_arity = match name {
+                "polyval" | "conv" => args.len() == 2,
+                "compan" => args.len() == 1,
+                _ => (1..=2).contains(&args.len()),
+            };
+            if !valid_arity || nargout > 1 {
+                return Err(Error::new(format!("Invalid call to {name}")));
+            }
+            match name {
+                "polyval" => one(crate::polynomial::polyval(&args[0], &args[1])?),
+                "polyder" => {
+                    let p = if args.len() == 2 {
+                        crate::polynomial::conv(&args[0], &args[1])?
+                    } else {
+                        args[0].clone()
+                    };
+                    one(crate::polynomial::polyder(&p)?)
+                }
+                "polyint" => {
+                    let k = match args.get(1) {
+                        Some(k) => crate::as_scalar(k)?,
+                        None => 0.0,
+                    };
+                    one(crate::polynomial::polyint(&args[0], k)?)
+                }
+                "compan" => one(crate::polynomial::compan(&args[0])?),
+                _ => one(crate::polynomial::conv(&args[0], &args[1])?),
+            }
+        }
+        "hilb" | "vander" | "rot90" | "toeplitz" | "hankel" => {
+            let valid_arity = match name {
+                "hilb" => args.len() == 1,
+                _ => (1..=2).contains(&args.len()),
+            };
+            if !valid_arity || nargout > 1 {
+                return Err(Error::new(format!("Invalid call to {name}")));
+            }
+            match name {
+                "hilb" => one(crate::matrix_extra::hilb(usize_arg(&args[0], name)?)?),
+                "vander" => {
+                    let n = match args.get(1) {
+                        Some(n) => usize_arg(n, name)?,
+                        None => args[0].len(),
+                    };
+                    one(crate::matrix_extra::vander(&args[0], n)?)
+                }
+                "toeplitz" => one(crate::matrix_extra::toeplitz(&args[0], args.get(1))?),
+                "hankel" => one(crate::matrix_extra::hankel(&args[0], args.get(1))?),
+                _ => {
+                    let turns = match args.get(1) {
+                        Some(k) => {
+                            let k = crate::as_scalar(k)?;
+                            if !k.is_finite() || k.fract() != 0.0 || k < i64::MIN as f64 || k >= -(i64::MIN as f64) {
+                                return Err(Error::new("rot90: K must be an integer"));
+                            }
+                            k as i64
+                        }
+                        None => 1,
+                    };
+                    one(crate::matrix_extra::rot90(&args[0], turns)?)
+                }
+            }
+        }
         "zeros" | "ones" | "rand" | "randn" => {
             let (r, c) = dims(args, name)?;
             one(match name {

@@ -840,6 +840,15 @@ impl Interpreter {
         if let Some(f) = self.functions.get(name).cloned() {
             return self.call_user(&f, args, nargout);
         }
+        if matches!(name, "polyval" | "polyder" | "polyint" | "conv" | "compan" | "hilb" | "vander" | "rot90" | "toeplitz" | "hankel") {
+            for arg in &args {
+                match arg {
+                    Value::Num(_) => {}
+                    Value::Cx(_) => return Err(ScriptError::runtime(format!("{name}: complex arguments are not supported"))),
+                    Value::Str(_) => return Err(ScriptError::runtime(format!("{name}: string arguments are not supported"))),
+                }
+            }
+        }
         if let Some(r) = self.call_complex(name, &args, nargout)? {
             return Ok(r);
         }

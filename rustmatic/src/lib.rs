@@ -5,13 +5,17 @@
 pub mod builtin;
 pub mod complex;
 pub mod decomp;
+pub mod dense;
+pub mod dense_ops;
 pub mod error;
 pub mod fft;
 pub mod format;
 pub mod index;
 pub mod linalg;
+pub mod matrix_extra;
 pub mod ops;
 pub mod plot;
+pub mod polynomial;
 pub mod reduce;
 
 pub use error::{Error, Result};

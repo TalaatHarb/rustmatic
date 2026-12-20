@@ -15,6 +15,7 @@ Legend: [x] implemented, [ ] planned. Checked items describe the supported subse
 ## Types
 - [ ] logical type, integer types (`int8`..`uint64`), `single`
 - [x] complex numbers (`real`, `imag`, `conj`, `angle`, `isreal`)
+- [x] Additive core N-D real array storage, reshape and elementwise broadcasting (`DenseArray`); script integration remains planned
 - [ ] cell arrays (`cell`, `cellfun`, `num2cell`, `cell2mat`), structs (`struct`, `fieldnames`, `isfield`)
 - [ ] N-d arrays (`cat`, `permute`, `squeeze`)
 
@@ -26,7 +27,8 @@ Legend: [x] implemented, [ ] planned. Checked items describe the supported subse
 ## Construction and manipulation
 - [x] `zeros ones eye rand randn randi linspace magic repmat reshape diag triu tril kron circshift colon`
 - [x] `fliplr`, `flipud`, `flip`, `horzcat`, `vertcat` for numeric matrices
-- [ ] `logspace`, `meshgrid`, `ndgrid`, `rot90`, `cat`, `vander`, `hilb`, `toeplitz`, `accumarray`
+- [x] `rot90`, `vander`, `hilb`, `toeplitz`, `hankel` for real 2-D matrices
+- [ ] `logspace`, `meshgrid`, `ndgrid`, `cat`, `accumarray`; complex `toeplitz` and `hankel` and diagonal-conflict warnings
 - [ ] `unique`, `union`, `intersect`, `setdiff`, `ismember`, `sortrows`
 
 ## Reductions and statistics
@@ -54,7 +56,8 @@ Legend: [x] implemented, [ ] planned. Checked items describe the supported subse
 - [ ] `hist`, `semilogx/y`, `loglog`, `errorbar`, `axis`, `surf`/`contour`
 
 ## Polynomials, interpolation and numerics
-- [ ] `polyfit polyval roots conv deconv`, `interp1`, `cumtrapz`, `fzero`, `quad`, `ode45`
+- [x] Real polynomial `polyval` (two arguments), `polyder` (one polynomial or a product), `polyint` (optional integration constant), `compan`, and full vector `conv`
+- [ ] Remaining `polyval`, `polyder`, and `conv` forms, complex polynomial operations, `polyfit`, `roots`, `deconv`, `interp1`, `cumtrapz`, `fzero`, `quad`, `ode45`
 
 ## Octave mathematical function reference
 

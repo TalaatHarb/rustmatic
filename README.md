@@ -1,5 +1,96 @@
 # rustmatic
-Octave/MATLAB-style numerics in Rust. Requires Rust 1.85+ (edition 2024); `cargo build` / `cargo test` at the root builds everything.
+
+Octave/MATLAB-style numerics in Rust, with a script interpreter, Rust transpiler,
+terminal editor, and bundled examples.
+
+## Get started from source
+
+Install Rust 1.85 or newer (edition 2024), clone this repository, and run these
+commands from the workspace root:
+
+```sh
+cargo build
+cargo test --workspace
+cargo run -p rustmatic-examples -- list
+cargo run -p rustmatic-examples -- run hello
+cargo run -p rustmatic-script -- run rustmatic-examples/scripts/statistics/main.m
+```
+
+Run a single crate or test when working on a change:
+
+```sh
+cargo test -p rustmatic
+cargo test -p rustmatic-script --test interpreter output_and_display
+cargo test -p rustmatic-script --test transpile generates_rust_using_core_functions
+```
+
+To open the terminal editor, run `cargo run -p rustmatic-editor -- path/to/file.m`.
+Without a path it opens `untitled.m`. Press **F5** or **Ctrl-R** to execute the
+editor buffer, **Ctrl-S** to save, **Tab** to switch between editor and command
+line, and **Ctrl-Q** to quit. The command line and editor share a persistent
+interpreter session; use Up/Down in the command line for history.
+
+## Use release binaries
+
+Download assets from the [GitHub Releases](https://github.com/TalaatHarb/rustmatic/releases)
+page. Each release includes `rustmatic-script` and `rustmatic-editor` executables
+for Linux x86_64, Windows x86_64, and macOS aarch64, plus `samples.zip`.
+The binaries run without installing Rust; unpack `samples.zip` to obtain the
+`samples` directory. From the directory containing the extracted samples and the
+downloaded executables:
+
+```sh
+# Linux x86_64 (use the corresponding -macos-aarch64 filenames on macOS)
+chmod +x rustmatic-script-linux-x86_64 rustmatic-editor-linux-x86_64
+./rustmatic-script-linux-x86_64 run samples/hello.m
+./rustmatic-script-linux-x86_64 run samples/statistics/main.m
+./rustmatic-editor-linux-x86_64 samples/hello.m
+```
+
+On Windows x86_64, in PowerShell:
+
+```powershell
+.\rustmatic-script-windows-x86_64.exe run samples\hello.m
+.\rustmatic-script-windows-x86_64.exe run samples\statistics\main.m
+.\rustmatic-editor-windows-x86_64.exe samples\hello.m
+```
+
+`rustmatic-examples` is a source-workspace runner, not a released binary; run
+scripts from `samples.zip` with `rustmatic-script` as shown above.
+
+## Running and transpiling scripts
+
+The script CLI has two commands:
+
+```sh
+cargo run -p rustmatic-script -- run path/to/script.m
+cargo run -p rustmatic-script -- transpile path/to/script.m output.rs
+```
+
+Omit `output.rs` to print generated Rust to standard output. The same `run` and
+`transpile` arguments work with a downloaded `rustmatic-script` executable.
+The CLI loads sibling `.m` files whose first non-comment line starts with
+`function` before running or transpiling the main file, so a project such as
+`samples/statistics/main.m` needs its sibling function files alongside it.
+The editor runs its buffer directly and does not load those sibling files.
+
+Transpilation produces Rust source that depends on the `rustmatic` core crate,
+not a self-contained executable. To compile it, install Rust, create a Cargo
+binary project outside this workspace with `cargo new generated-script`, place
+the generated source in its `src/main.rs`, and add a dependency under
+`[dependencies]` in its `Cargo.toml`:
+
+```toml
+rustmatic = { path = "/absolute/path/to/rustmatic/rustmatic" }
+```
+
+Replace the path with the `rustmatic` crate directory in a source checkout, then
+run `cargo run` from the generated project. The transpiler supports a smaller
+language subset than the interpreter; see the limitations below.
+
+Plots are SVG files. `print('name.svg')` writes to the current working
+directory, and the script CLI saves a pending figure as `figureN.svg` there.
+The examples runner redirects figures to `target/examples-output`.
 
 ## Workspace layout and conventions
 
@@ -31,8 +122,15 @@ Rules of thumb:
 
 ## Known limitations
 
-No complex numbers, cells, structs, function handles, N-d arrays, or integer types. There is no separate logical type: 0/1 arrays whose length matches the indexed extent act as masks. The transpiler is stricter than the interpreter: only numeric variables, string literals only as arguments to I/O and plot calls, and no `try/catch`, string variables, or struct fields (`transpile: ...` error).
+There are no cells, general structs, function handles, N-D arrays, or separate
+integer types. There is no separate logical type: 0/1 arrays whose length matches
+the indexed extent act as masks. Complex numbers are supported by the interpreter,
+but not the transpiler. The transpiler is stricter than the interpreter: it supports
+only numeric variables, allows string literals only as arguments to I/O and plot
+calls, and rejects `try/catch`, string variables, and struct fields with a
+`transpile: ...` error.
 
 ## Releases
 
-Pushing a tag named `v*` runs `.github/workflows/release.yml`, which publishes `rustmatic-script` and `rustmatic-editor` binaries for Linux, Windows and macOS (x86_64 and aarch64) plus `samples.zip` (the example scripts) to a GitHub release.
+Pushing a tag named `v*` runs `.github/workflows/release.yml`, which publishes the
+platform binaries and `samples.zip` described above to a GitHub release.

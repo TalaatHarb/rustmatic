@@ -1,13 +1,16 @@
 # Roadmap: Octave built-in functionality
 
-Legend: [x] done, [ ] planned. Optimizations are deliberately deferred.
+Legend: [x] implemented, [ ] planned. Checked items describe the supported subset, not full Octave compatibility. Optimizations are deliberately deferred.
 
 ## Language / introspection
 - [x] `type` (variables, built-ins, user functions; command and function form)
-- [ ] `exist`, `isvarname`, `which`, `who`/`whos`, `isa`, `class`
+- [x] `exist` for variables, user functions and built-ins; `isvarname`; `who`/`whos`
+- [ ] `exist` for files, `which`, `isa`, `class`
 - [ ] `func2str`, `str2func`, function handles (`@`), `feval`, anonymous functions
+- [x] `nargin` and `nargout` inside interpreter user functions
 - [ ] `nargin`/`nargout` checks (`nargchk`, `narginchk`), `inputname`, `isargout`
-- [ ] `eval`, `evalc`, `assert`, `isequal` for strings
+- [x] `isequal` for two numeric matrices (string values are compared as numeric character codes)
+- [ ] `eval`, `evalc`, `assert`, full type-aware `isequal` for strings
 
 ## Types
 - [ ] logical type, integer types (`int8`..`uint64`), `single`
@@ -17,21 +20,25 @@ Legend: [x] done, [ ] planned. Optimizations are deliberately deferred.
 
 ## Elementwise math
 - [x] trig/hyperbolic, `exp log log2 log10 sqrt abs floor ceil round fix sign gamma factorial`
-- [x] `cbrt expm1 log1p exp2 nthroot isfinite`
-- [ ] `erf erfc erfinv`, `lgamma`, `beta`, `realsqrt`, `primes`/`factor`, `cummax`-style helpers for dims
+- [x] `cbrt expm1 log1p exp2 nthroot isfinite primes`
+- [ ] `erf erfc erfinv`, `lgamma`, `beta`, `realsqrt`, `factor`
 
 ## Construction and manipulation
-- [x] `zeros ones eye rand randn randi linspace magic repmat reshape diag triu tril kron circshift`
-- [ ] `logspace`, `meshgrid`, `ndgrid`, `rot90`, `colon`, `cat`, `vander`, `hilb`, `toeplitz`, `accumarray`
-- [ ] `unique`, `union`, `intersect`, `setdiff`, `ismember`, `fliplr/flipud` (done), `sortrows`, `cummax/cummin` (done)
+- [x] `zeros ones eye rand randn randi linspace magic repmat reshape diag triu tril kron circshift colon`
+- [x] `fliplr`, `flipud`, `flip`, `horzcat`, `vertcat` for numeric matrices
+- [ ] `logspace`, `meshgrid`, `ndgrid`, `rot90`, `cat`, `vander`, `hilb`, `toeplitz`, `accumarray`
+- [ ] `unique`, `union`, `intersect`, `setdiff`, `ismember`, `sortrows`
 
 ## Reductions and statistics
-- [x] `sum prod mean median std var min max any all cumsum cumprod diff trapz sumsq range`
+- [x] `sum prod mean median std var min max any all cumsum cumprod cummax cummin diff trapz sumsq range`
 - [ ] `mode`, `histc`, `cov`, `corr`, `prctile`, `quantile`, `cumtrapz`, `dot` with dims
 
 ## Linear algebra
 - [x] `det inv trace norm dot cross`, `\` and `/`
-- [x] `rank`, `lu`, `qr`, `chol`, `eig`, `svd`, `pinv`, `expm`, `null`, `orth`
+- [x] `rank`, `lu`, `qr`, `chol`, `eig`, `svd`, `pinv`, `expm`, `null`, `orth`, `cond`
+
+## Signal processing
+- [x] `fft`, `ifft`, `fftfreq`, `rfftfreq`, `timevec`, `fftshift`, `ifftshift`, `nextpow2`
 
 ## Strings
 - [x] `num2str int2str mat2str sprintf str2double strcmp strcmpi strcat strrep strtrim upper lower blanks`

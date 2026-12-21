@@ -31,6 +31,11 @@ npm run dev          # http://localhost:5173
 `public/rustmatic.wasm` is git-ignored. If it is missing or fails to load, the app shows a
 message asking you to run `npm run build:wasm`.
 
+`web/.npmrc` pins the public npm registry so `package-lock.json` never records a private or
+mirror registry (CI fails if it does). If your machine must use a mirror, override it for
+your shell only (`npm_config_registry=<mirror> npm install`) and don't commit the lockfile
+changes it causes.
+
 | Command | Purpose |
 | --- | --- |
 | `npm run build` | Type-check (`tsc -b`) and produce a static bundle in `dist/` |

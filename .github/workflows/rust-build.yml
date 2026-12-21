@@ -39,6 +39,10 @@ jobs:
     - name: Web editor (lint, test, build)
       working-directory: web
       run: |
+        if grep -n '"resolved": "' package-lock.json | grep -v '"resolved": "https://registry.npmjs.org/'; then
+          echo "package-lock.json must resolve packages from https://registry.npmjs.org/ only" >&2
+          exit 1
+        fi
         npm ci
         node scripts/copy-wasm.mjs
         npm run lint

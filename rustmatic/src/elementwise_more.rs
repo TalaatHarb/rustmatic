@@ -401,6 +401,26 @@ pub fn rats_string(x: &Matrix, len: Option<usize>) -> String {
         .join("\n")
 }
 
+/// Octave's continued-fraction text for `rat(x)` from the terms of [`rat_terms`]:
+/// `[3, 7, 16]` becomes `3 + 1/(7 + 1/16)`; a negative final term is parenthesised, as in
+/// `1 + 1/(-4)`.
+pub fn rat_text(terms: &[f64]) -> String {
+    let int = |t: f64| if t.is_nan() { "NaN".to_string() } else { format!("{}", t as i64) };
+    let Some((&first, rest)) = terms.split_first() else { return String::new() };
+    let mut s = int(first);
+    let n = rest.len();
+    for (k, &t) in rest.iter().enumerate() {
+        let last = k + 1 == n;
+        if last && t >= 0.0 {
+            s += &format!(" + 1/{}", int(t));
+        } else {
+            s += &format!(" + 1/({}", int(t));
+        }
+    }
+    let opens = if rest.last().is_some_and(|&t| t >= 0.0) { n - 1 } else { n };
+    s + &")".repeat(opens)
+}
+
 /// All permutations of the elements of `v` (taken in column-major order) as rows, in
 /// Octave's order: reverse lexicographic order of the element positions, so
 /// `perms([1 2 3]) = [3 2 1; 3 1 2; 2 3 1; 2 1 3; 1 3 2; 1 2 3]`. An empty input gives a
@@ -432,6 +452,15 @@ mod tests {
 
     fn call(name: &str, args: &[Matrix]) -> Result<Matrix> {
         Ok(dispatch(name, args, 1)?.unwrap().remove(0))
+    }
+
+    #[test]
+    fn rat_text_nests_continued_fractions() {
+        assert_eq!(rat_text(&[3.0, 7.0, 16.0]), "3 + 1/(7 + 1/16)");
+        assert_eq!(rat_text(&[1.0, -4.0]), "1 + 1/(-4)");
+        assert_eq!(rat_text(&[5.0]), "5");
+        assert_eq!(rat_text(&[]), "");
+        assert_eq!(rat_text(&rat_terms(std::f64::consts::PI, 1e-6)), "3 + 1/(7 + 1/16)");
     }
 
     fn close(a: f64, b: f64) -> bool {

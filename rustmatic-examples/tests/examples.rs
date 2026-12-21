@@ -62,14 +62,8 @@ fn every_example_runs_and_produces_expected_output() {
 }
 
 #[test]
-fn transpilable_examples_translate() {
+fn examples_translate() {
     for (name, path) in examples() {
-        if name == "strings" {
-            continue; // uses string variables, which the transpiler rejects by design
-        }
-        if name.starts_with("fft") || name == "decompositions" {
-            continue; // fft results are complex, which the transpiler rejects by design
-        }
         let rs = transpile(&load_project(&path).unwrap()).unwrap_or_else(|e| panic!("{name}: {e}"));
         assert!(rs.contains("fn main()"), "{name}");
     }

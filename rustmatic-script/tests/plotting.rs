@@ -2,6 +2,7 @@
 //! under the system temp directory, never into the source tree.
 
 use rustmatic_script::{run_to_string, transpile};
+use rustmatic_script::transpile::transpile_numeric;
 
 fn run(src: &str) -> String {
     run_to_string(src).unwrap_or_else(|e| panic!("script failed: {e}\n{src}"))
@@ -146,7 +147,8 @@ fn transpiler_emits_plot_calls() {
     assert!(rs.contains(r#"plot::call("axis", &[plot::PlotArg::Str("tight".to_string())], 0)?;"#));
     assert!(rs.contains(r#"__call1("jet""#) && rs.contains(r#"__call("hist""#));
     for src in ["fplot(@(x) x.^2, [0 1])", "plot(1:3, 'Color', {1})", "legend({x})", "plot(1i * (1:3))"] {
-        let e = transpile(src).unwrap_err();
+        let e = transpile_numeric(src).unwrap_err();
         assert!(e.message.starts_with("transpile:"), "{src}: {e}");
+        assert!(transpile(src).is_ok(), "{src}");
     }
 }

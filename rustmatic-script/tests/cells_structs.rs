@@ -1,4 +1,5 @@
 use rustmatic_script::{run_to_string, transpile};
+use rustmatic_script::transpile::transpile_numeric;
 
 fn run(src: &str) -> String {
     run_to_string(src).unwrap_or_else(|e| panic!("script failed: {e}"))
@@ -93,7 +94,10 @@ fn container_type_errors() {
 
 #[test]
 fn transpiler_rejects_cells_and_structs() {
-    assert!(transpile("c = {1, 2};").unwrap_err().message.contains("cell arrays are not supported"));
-    assert!(transpile("x = [1 2]; y = x{1};").unwrap_err().message.contains("cell arrays are not supported"));
-    assert!(transpile("s.a = 1;").unwrap_err().message.contains("not supported"));
+    assert!(transpile_numeric("c = {1, 2};").unwrap_err().message.contains("cell arrays are not supported"));
+    assert!(transpile_numeric("x = [1 2]; y = x{1};").unwrap_err().message.contains("cell arrays are not supported"));
+    assert!(transpile_numeric("s.a = 1;").unwrap_err().message.contains("not supported"));
+    for src in ["c = {1, 2};", "s.a = 1; disp(s.a)"] {
+        assert!(transpile(src).unwrap().contains("rustmatic_script::runtime"), "{src}");
+    }
 }

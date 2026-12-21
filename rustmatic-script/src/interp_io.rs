@@ -974,7 +974,8 @@ impl Interpreter {
             }
         }
         let Some(file) = file else { return err("save: no filename specified") };
-        let vars = self.frames.last().unwrap().vars.clone();
+        let mut vars = self.frames.last().unwrap().vars.clone();
+        vars.retain(|k, _| !super::runtime::is_temp(k));
         let mut selected: Vec<(String, Value)> = vec![];
         if struct_mode {
             let Some(sname) = names.first() else { return err("save: missing struct name") };

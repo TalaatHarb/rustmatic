@@ -1,4 +1,5 @@
 use rustmatic_script::{run_to_string, transpile};
+use rustmatic_script::transpile::transpile_numeric;
 
 fn run(src: &str) -> String {
     run_to_string(src).unwrap_or_else(|e| panic!("script failed: {e}"))
@@ -123,8 +124,9 @@ fn transpiler_rejects_interpreter_only_set_forms() {
         "u = unique([1 2 1], 'stable');",
         "u = unique({'a', 'b'});",
     ] {
-        let e = transpile(src).unwrap_err();
+        let e = transpile_numeric(src).unwrap_err();
         assert!(e.message.starts_with("transpile:"), "{src}: {e}");
+        assert!(transpile(src).is_ok(), "{src}");
     }
     let rs = transpile("[c, ia, ib] = intersect([1 2 3], [3 1]); u = unique([3 1 3]);").unwrap();
     assert!(rs.contains("intersect") && rs.contains("unique"));

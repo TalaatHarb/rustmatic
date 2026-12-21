@@ -201,6 +201,71 @@ pub fn cat(parts: &[CMatrix], horizontal: bool) -> Result<CMatrix> {
     }
 }
 
+/// Octave's ordering key for complex `max`/`min`: magnitude, then phase angle.
+fn order_key(re: f64, im: f64) -> (f64, f64) {
+    (re.hypot(im), im.atan2(re))
+}
+
+fn better(a: (f64, f64), b: (f64, f64), is_max: bool) -> bool {
+    if is_max { a > b } else { a < b }
+}
+
+/// Elementwise `max(a, b)` (or `min` when `!is_max`) of complex arrays, ordered by magnitude
+/// then phase angle; a scalar operand expands and ties keep `a`.
+pub fn extreme_pair(a: &CMatrix, b: &CMatrix, is_max: bool) -> Result<CMatrix> {
+    let name = if is_max { "max" } else { "min" };
+    let (ar, ac) = a.dim();
+    let (br, bc) = b.dim();
+    if !(ar * ac == 1 || br * bc == 1 || (ar, ac) == (br, bc)) {
+        return Err(Error::new(format!("{name}: nonconformant arguments ({ar}x{ac} vs {br}x{bc})")));
+    }
+    let (r, c) = if ar * ac == 1 { (br, bc) } else { (ar, ac) };
+    let at = |m: &CMatrix, i: usize, j: usize| if m.dim() == (1, 1) { (m.re[[0, 0]], m.im[[0, 0]]) } else { (m.re[[i, j]], m.im[[i, j]]) };
+    let (mut re, mut im) = (Matrix::zeros((r, c)), Matrix::zeros((r, c)));
+    for i in 0..r {
+        for j in 0..c {
+            let (x, y) = (at(a, i, j), at(b, i, j));
+            let pick = if better(order_key(y.0, y.1), order_key(x.0, x.1), is_max) { y } else { x };
+            re[[i, j]] = pick.0;
+            im[[i, j]] = pick.1;
+        }
+    }
+    Ok(CMatrix { re, im })
+}
+
+/// `max(a, [], dim)` (or `min`) of a complex array along `dim` (1 = columns), ordered by
+/// magnitude then phase angle and skipping NaN entries. Returns the extreme values and their
+/// 1-based indices.
+pub fn extreme_dim(a: &CMatrix, dim: usize, is_max: bool) -> (CMatrix, Matrix) {
+    let (r, c) = a.dim();
+    let (outer, inner) = if dim == 1 { (c, r) } else { (r, c) };
+    let shape = if dim == 1 { (1, c) } else { (r, 1) };
+    let (mut re, mut im, mut idx) = (Matrix::zeros(shape), Matrix::zeros(shape), Matrix::zeros(shape));
+    for o in 0..outer {
+        let at = |k: usize| if dim == 1 { (k, o) } else { (o, k) };
+        let mut best: Option<(usize, (f64, f64))> = None;
+        for k in 0..inner {
+            let p = at(k);
+            let (x, y) = (a.re[p], a.im[p]);
+            if x.is_nan() || y.is_nan() {
+                continue;
+            }
+            if best.is_none_or(|(_, b)| better(order_key(x, y), b, is_max)) {
+                best = Some((k, order_key(x, y)));
+            }
+        }
+        if inner == 0 {
+            continue;
+        }
+        let k = best.map_or(0, |b| b.0);
+        let dst = if dim == 1 { (0, o) } else { (o, 0) };
+        re[dst] = a.re[at(k)];
+        im[dst] = a.im[at(k)];
+        idx[dst] = (k + 1) as f64;
+    }
+    (CMatrix { re, im }, idx)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -208,6 +273,19 @@ mod tests {
 
     fn c(re: Vec<f64>, im: Vec<f64>) -> CMatrix {
         CMatrix::new(row(re), row(im)).unwrap()
+    }
+
+    #[test]
+    fn extremes_order_by_magnitude_then_angle() {
+        let a = c(vec![3.0, 0.0, 1.0], vec![4.0, 1.0, f64::NAN]);
+        let (v, i) = extreme_dim(&a, 2, true);
+        assert_eq!((v.re[[0, 0]], v.im[[0, 0]], i[[0, 0]]), (3.0, 4.0, 1.0));
+        let (v, i) = extreme_dim(&a, 2, false);
+        assert_eq!((v.re[[0, 0]], v.im[[0, 0]], i[[0, 0]]), (0.0, 1.0, 2.0));
+        // Equal magnitude: -1 (angle pi) beats 1 (angle 0) for max.
+        let m = extreme_pair(&c(vec![1.0, 2.0], vec![0.0, 0.0]), &CMatrix::scalar(-1.0, 0.0), true).unwrap();
+        assert_eq!(m.re, row(vec![-1.0, 2.0]));
+        assert!(extreme_pair(&c(vec![1.0, 2.0], vec![0.0; 2]), &c(vec![1.0; 3], vec![0.0; 3]), false).is_err());
     }
 
     #[test]

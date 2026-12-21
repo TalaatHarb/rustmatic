@@ -34,6 +34,12 @@ pub fn set_rand_state(state: u64) {
     SEED.with(|s| s.set(state.max(1)));
 }
 
+/// Folds the value of a legacy `rand('seed'|'state'|'twister', v)` call into one seed; vectors
+/// such as `sum(100*clock)` variants combine every element.
+pub fn legacy_seed(v: &Matrix) -> f64 {
+    v.iter().fold(0.0f64, |acc, &x| (acc * 31.0 + x.abs().floor()) % 4_294_967_296.0)
+}
+
 /// True if `name` is a zero-argument constant such as `pi`.
 pub fn constant(name: &str) -> Option<f64> {
     Some(match name {
@@ -869,6 +875,13 @@ mod tests {
 
     fn c(name: &str, args: &[Matrix]) -> Matrix {
         call(name, args, 1).unwrap().unwrap().remove(0)
+    }
+
+    #[test]
+    fn legacy_seed_folds_vectors() {
+        assert_eq!(legacy_seed(&scalar(42.0)), 42.0);
+        assert_eq!(legacy_seed(&row(vec![1.0, -2.7])), 33.0);
+        assert!(legacy_seed(&row(vec![1e12, 1e12])) < 4_294_967_296.0);
     }
 
     #[test]

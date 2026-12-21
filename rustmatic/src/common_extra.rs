@@ -138,6 +138,18 @@ pub fn round_digits(x: &Matrix, n: f64) -> Matrix {
     if n >= 0.0 { x.mapv(|v| (v * p).round() / p) } else { x.mapv(|v| (v / p).round() * p) }
 }
 
+/// `round(x, n, 'significant')`: rounds every element to `n` significant digits; zeros and
+/// non-finite values are unchanged.
+pub fn round_significant(x: &Matrix, n: f64) -> Matrix {
+    x.mapv(|v| {
+        if v == 0.0 || !v.is_finite() {
+            return v;
+        }
+        let d = n - v.abs().log10().floor() - 1.0;
+        round_digits(&scalar(v), d)[[0, 0]]
+    })
+}
+
 /// `find` with an optional limit `n` (the first `n` hits, or the last `n` when `last`).
 /// With `nargout >= 2` returns `[rows, cols, values]` (truncated to `nargout`); otherwise the
 /// 1-based linear indices. Results are rows for row-vector input and columns otherwise.
@@ -732,6 +744,15 @@ mod tests {
 
     fn bcall(name: &str, args: &[Matrix], nargout: usize) -> Vec<Matrix> {
         crate::builtin::call(name, args, nargout).unwrap().unwrap()
+    }
+
+    #[test]
+    fn round_to_significant_digits() {
+        let x = array![[123.456, -0.0012345, 0.0, f64::INFINITY]];
+        let r = round_significant(&x, 2.0);
+        assert_eq!(r[[0, 0]], 120.0);
+        assert!((r[[0, 1]] + 0.0012).abs() < 1e-15);
+        assert_eq!((r[[0, 2]], r[[0, 3]]), (0.0, f64::INFINITY));
     }
 
     #[test]

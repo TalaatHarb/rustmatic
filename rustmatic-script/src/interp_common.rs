@@ -179,6 +179,11 @@ impl Interpreter {
     /// Notes the variable names of a call's argument expressions (for `inputname`) and the
     /// source of `assert` arguments (for its failure message). Called before `call`.
     pub(super) fn note_call_args(&mut self, name: &str, args: &[Expr]) {
+        let original = match self.note_override.take() {
+            Some((ptr, orig)) if ptr == args.as_ptr() as usize => Some(orig),
+            other => { self.note_override = other; None }
+        };
+        let args = original.as_deref().unwrap_or(args);
         if name == "assert" {
             let src = args.iter().map(Expr::to_source).collect::<Vec<_>>().join(",");
             with_state(|s| s.assert_src = Some(src));
@@ -517,11 +522,7 @@ impl Interpreter {
                 if is(kind, "decimals") { return nums(vec![rustmatic::common_extra::round_digits(x, n)]); }
                 if !is(kind, "significant") { return Err(rt("round: TYPE must be 'decimals' or 'significant'")); }
                 if n < 1.0 || n.fract() != 0.0 { return Err(rt("round: N must be a positive integer for 'significant'")); }
-                nums(vec![x.mapv(|v| {
-                    if v == 0.0 || !v.is_finite() { return v; }
-                    let d = n - v.abs().log10().floor() - 1.0;
-                    rustmatic::common_extra::round_digits(&rustmatic::scalar(v), d)[[0, 0]]
-                })])
+                nums(vec![rustmatic::common_extra::round_significant(x, n)])
             }
             "interp1" => {
                 let mut data: Vec<Matrix> = vec![];
@@ -555,57 +556,17 @@ impl Interpreter {
 
     /// `max`/`min` of complex values: elements are ordered by magnitude, then by phase angle.
     fn complex_extreme(&mut self, is_max: bool, args: &[Value], nargout: usize) -> RResult<Vec<Value>> {
-        let key = |re: f64, im: f64| (re.hypot(im), im.atan2(re));
-        let better = |a: (f64, f64), b: (f64, f64)| if is_max { a > b } else { a < b };
         let name = if is_max { "max" } else { "min" };
         match args {
-            [a, b] => {
-                let (a, b) = (a.complex(), b.complex());
-                let (ar, ac) = a.dim();
-                let (br, bc) = b.dim();
-                let (r, c) = if ar * ac == 1 { (br, bc) } else { (ar, ac) };
-                if !(ar * ac == 1 || br * bc == 1 || (ar, ac) == (br, bc)) {
-                    return Err(rt(format!("{name}: nonconformant arguments ({ar}x{ac} vs {br}x{bc})")));
-                }
-                let at = |m: &CMatrix, i: usize, j: usize| if m.dim() == (1, 1) { (m.re[[0, 0]], m.im[[0, 0]]) } else { (m.re[[i, j]], m.im[[i, j]]) };
-                let (mut re, mut im) = (Matrix::zeros((r, c)), Matrix::zeros((r, c)));
-                for i in 0..r {
-                    for j in 0..c {
-                        let (x, y) = (at(&a, i, j), at(&b, i, j));
-                        let pick = if better(key(y.0, y.1), key(x.0, x.1)) { y } else { x };
-                        re[[i, j]] = pick.0;
-                        im[[i, j]] = pick.1;
-                    }
-                }
-                Ok(vec![Value::from_complex(CMatrix { re, im })])
-            }
+            [a, b] => Ok(vec![Value::from_complex(cx::extreme_pair(&a.complex(), &b.complex(), is_max)?)]),
             [a] | [a, _, _] => {
                 if let [_, empty, _] = args {
                     if !empty.matrix().is_empty() { return Err(rt(format!("{name}: second argument is ignored"))); }
                 }
                 let a = a.complex();
                 let dim = match args.get(2) { Some(d) => scalar_of(d, name)? as usize, None => rustmatic::reduce::default_dim(&a.re) };
-                let (r, c) = a.dim();
-                let (outer, inner) = if dim == 1 { (c, r) } else { (r, c) };
-                let shape = if dim == 1 { (1, c) } else { (r, 1) };
-                let (mut re, mut im, mut idx) = (Matrix::zeros(shape), Matrix::zeros(shape), Matrix::zeros(shape));
-                for o in 0..outer {
-                    let at = |k: usize| if dim == 1 { (k, o) } else { (o, k) };
-                    let mut best: Option<(usize, (f64, f64))> = None;
-                    for k in 0..inner {
-                        let p = at(k);
-                        let (x, y) = (a.re[p], a.im[p]);
-                        if x.is_nan() || y.is_nan() { continue; }
-                        if best.is_none_or(|(_, b)| better(key(x, y), b)) { best = Some((k, key(x, y))); }
-                    }
-                    let k = best.map_or(0, |b| b.0);
-                    let dst = if dim == 1 { (0, o) } else { (o, 0) };
-                    if inner == 0 { continue; }
-                    re[dst] = a.re[at(k)];
-                    im[dst] = a.im[at(k)];
-                    idx[dst] = (k + 1) as f64;
-                }
-                let v = Value::from_complex(CMatrix { re, im });
+                let (v, idx) = cx::extreme_dim(&a, dim, is_max);
+                let v = Value::from_complex(v);
                 Ok(if nargout >= 2 { vec![v, Value::Num(idx)] } else { vec![v] })
             }
             _ => Err(rt(format!("Invalid call to {name}"))),
@@ -735,7 +696,7 @@ fn legacy_seed(name: &str, args: &[Value]) -> RResult<Option<Vec<Value>>> {
         Some(Value::Str(s)) if s == "reset" => { set_seed(0.0); Ok(Some(vec![])) }
         Some(Value::Num(m)) => {
             // Vectors (e.g. `rand('state', sum(100*clock))` variants) are folded into one seed.
-            let seed = m.iter().fold(0.0f64, |acc, &v| (acc * 31.0 + v.abs().floor()) % 4_294_967_296.0);
+            let seed = rustmatic::builtin::legacy_seed(m);
             set_seed(seed);
             Ok(Some(vec![]))
         }
@@ -1013,21 +974,11 @@ fn besselh(args: &[Value], nargout: usize) -> RResult<Option<Vec<Value>>> {
     if args.iter().any(|a| !matches!(a, Value::Num(_))) { return Err(rt("besselh: NU, K and X must be real numeric arrays")); }
     let nu = args[0].matrix();
     let (k, x) = if args.len() == 2 { (1.0, args[1].matrix()) } else { (scalar_of(&args[1], "besselh")?, args[2].matrix()) };
-    if k != 1.0 && k != 2.0 { return Err(rt("besselh: K must be 1 or 2")); }
     let scaled = args.get(3).is_some_and(|o| rustmatic::is_true(&o.matrix()));
-    let call = |n: &str| -> RResult<Matrix> {
-        builtin::call(n, &[nu.clone(), x.clone()], 1)?.map(|mut v| v.remove(0)).ok_or_else(|| rt("besselh: Bessel functions unavailable"))
-    };
-    let (j, y) = (call("besselj")?, call("bessely")?);
-    let sign = if k == 1.0 { 1.0 } else { -1.0 };
-    let mut h = CMatrix { re: j.clone(), im: y.mapv(|v| sign * v) };
-    if scaled {
-        let xb = ops::add(&j.mapv(|_| 0.0), &x)?;
-        let factor = CMatrix { re: xb.mapv(f64::cos), im: xb.mapv(|v| -sign * v.sin()) };
-        h = cx::emul(&h, &factor)?;
-    }
+    let h = rustmatic::bessel::besselh(&nu, k, &x, scaled)?;
+    let ierr = Matrix::zeros(h.re.dim());
     let mut out = vec![Value::from_complex(h)];
-    if nargout > 1 { out.push(Value::Num(j.mapv(|_| 0.0))); }
+    if nargout > 1 { out.push(Value::Num(ierr)); }
     Ok(Some(out))
 }
 

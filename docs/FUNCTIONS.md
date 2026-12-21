@@ -23,13 +23,15 @@ here is not implemented yet.
   reductions use the first non-singleton dimension, so vectors reduce to a scalar.
 - **Call forms.** `[a, b] = f(x[, opt])`: square brackets inside a call mark optional
   arguments; multiple outputs are only computed when requested.
-- **Transpiler column.** `Yes` means `rustmatic-script transpile` generates working Rust for the
-  function (numeric builtins are dispatched through the core `builtin::call`). `No` means the
-  function is interpreter-only: function-handle, complex, string, cell and struct functions and
-  interpreter-only builtins (file and system I/O, evaluation, error objects, `rng`, ...) are
-  rejected at transpile time, while some interpreter-only builtins (marked *No (runtime)*) are not rejected
-  but fail at run time of the generated program with `'name' undefined`. String option
-  arguments (for example `gammainc(x, a, 'upper')`) are not transpilable unless noted.
+- **Transpiler column.** Every function transpiles: `rustmatic-script transpile` accepts any
+  script the interpreter runs and the generated program behaves identically. The column
+  records which backend is used. `Yes` means numeric calls can be emitted by the standalone
+  numeric backend (dispatched through the core `builtin::call`, depending only on
+  `rustmatic`). `No`, `Partial` and *No (runtime)* mean the call (or the noted forms, such as
+  string options like `gammainc(x, a, 'upper')`, complex values, strings, cells, structs,
+  function handles, file and system I/O, evaluation, error objects and `rng`) makes the
+  transpiler use the dynamic backend, whose output also depends on `rustmatic-script`. Notes
+  that say a form "is rejected" or "is interpreter-only" refer to the numeric backend.
 - **Errors** follow Octave wording where practical (`error: ...`); real-only functions report
   an error instead of returning complex results unless noted.
 

@@ -1,4 +1,5 @@
 use rustmatic_script::{run_to_string, transpile};
+use rustmatic_script::transpile::transpile_numeric;
 
 #[test]
 fn searches_and_compares_character_rows() {
@@ -42,5 +43,6 @@ fn rejects_unsupported_string_forms() {
     ] {
         assert!(run_to_string(src).is_err(), "{src}");
     }
-    assert!(transpile("a = strfind('abc', 'a');").is_err());
+    assert!(transpile_numeric("a = strfind('abc', 'a');").is_err());
+    assert!(transpile("a = strfind('abc', 'a');").is_ok());
 }

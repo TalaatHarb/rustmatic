@@ -14,6 +14,7 @@
 //! Results that would be complex (for example `bessely` for `x < 0`) are reported as errors,
 //! because the core numeric type is a real matrix.
 
+use crate::complex::CMatrix;
 use crate::{Error, Matrix, Result};
 use std::f64::consts::PI;
 
@@ -939,9 +940,47 @@ fn airy_value(k: u32, z: f64, scaled: bool) -> Option<f64> {
     })
 }
 
+/// `besselh(nu, k, x[, scaled])`: Hankel functions `H1 = J + iY` (`k = 1`) or `H2 = J - iY`
+/// (`k = 2`); `scaled` multiplies by `exp(-ix)` (`k = 1`) or `exp(ix)` (`k = 2`).
+pub fn besselh(nu: &Matrix, k: f64, x: &Matrix, scaled: bool) -> Result<CMatrix> {
+    if k != 1.0 && k != 2.0 {
+        return Err(Error::new("besselh: K must be 1 or 2"));
+    }
+    let part = |name: &str| -> Result<Matrix> {
+        let mut out = dispatch(name, &[nu.clone(), x.clone()], 1)?.unwrap_or_default();
+        Ok(out.remove(0))
+    };
+    let (j, y) = (part("besselj")?, part("bessely")?);
+    let sign = if k == 1.0 { 1.0 } else { -1.0 };
+    let h = CMatrix { re: j.clone(), im: y.mapv(|v| sign * v) };
+    if !scaled {
+        return Ok(h);
+    }
+    let xb = crate::ops::add(&j.mapv(|_| 0.0), x)?;
+    let factor = CMatrix { re: xb.mapv(f64::cos), im: xb.mapv(|v| -sign * v.sin()) };
+    crate::complex::emul(&h, &factor)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn besselh_combines_j_and_y() {
+        let (nu, x) = (crate::scalar(0.0), crate::row(vec![1.0, 2.5]));
+        let h1 = besselh(&nu, 1.0, &x, false).unwrap();
+        let h2 = besselh(&nu, 2.0, &x, false).unwrap();
+        for (i, &v) in [1.0, 2.5].iter().enumerate() {
+            check(h1.re[[0, i]], besselj_scalar(0.0, v), 1e-14);
+            check(h1.im[[0, i]], bessely_scalar(0.0, v), 1e-14);
+            check(h2.im[[0, i]], -bessely_scalar(0.0, v), 1e-14);
+        }
+        let s = besselh(&nu, 1.0, &crate::scalar(1.0), true).unwrap();
+        let (c, sn) = (1f64.cos(), -(1f64.sin()));
+        check(s.re[[0, 0]], h1.re[[0, 0]] * c - h1.im[[0, 0]] * sn, 1e-14);
+        check(s.im[[0, 0]], h1.re[[0, 0]] * sn + h1.im[[0, 0]] * c, 1e-14);
+        assert!(besselh(&nu, 3.0, &x, false).is_err());
+    }
 
     fn close(a: f64, b: f64, tol: f64) -> bool {
         (a - b).abs() <= tol * b.abs().max(1e-300) || (a - b).abs() <= tol * 1e-3

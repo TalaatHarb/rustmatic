@@ -28,6 +28,8 @@ mod plot_ext;
 mod sets;
 #[path = "interp_common.rs"]
 mod common;
+#[path = "interp_runtime.rs"]
+pub mod runtime;
 pub use cells::{CellArray, StructArray};
 
 /// Builtins implemented in this crate rather than in the core `rustmatic::builtin`.
@@ -43,6 +45,25 @@ const INTERP_BUILTINS: &[&str] = &[
     "fft", "ifft", "real", "imag", "conj", "angle", "arg", "complex", "iscomplex", "i", "j", "I", "J",
     "eig", "lu", "qr", "chol", "svd", "rank", "pinv", "null", "orth", "expm", "cond",
 ];
+
+/// True when calling builtin `name` on real matrices may behave differently in the interpreter
+/// than in plain `rustmatic::builtin` dispatch (interpreter-level implementations, complex
+/// results, decompositions, ...). The numeric transpiler backend only emits calls for which this
+/// is false and which core dispatch recognizes.
+pub(crate) fn intercepted_builtin(name: &str) -> bool {
+    INTERP_BUILTINS.contains(&name)
+        || functional::FUNCTIONAL_BUILTINS.contains(&name)
+        || strings::STRING_BUILTINS.contains(&name)
+        || numeric_ext::NUMERIC_EXT_BUILTINS.contains(&name)
+        || cells::CELL_BUILTINS.contains(&name)
+        || io_ext::IO_BUILTINS.contains(&name)
+        || io_ext::IO_COMMANDS.contains(&name)
+        || plot_ext::PLOT_BUILTINS.contains(&name)
+        || sets::SETS_BUILTINS.contains(&name)
+        || common::COMMON_BUILTINS.contains(&name)
+        || DECOMP.contains(&name)
+        || matches!(name, "sqrt" | "log")
+}
 
 /// Builtins that act independently on the real and imaginary parts (they are linear in the first argument).
 const LINEAR: &[&str] = &[
@@ -75,7 +96,9 @@ pub enum Handle {
     /// `@name`: resolved when called, so user functions shadow builtins as in direct calls.
     Named(String),
     /// `@(params) body`, with the variables it referenced captured at creation time.
-    Anon { params: Vec<String>, body: Expr, captured: Vec<(String, Value)> },
+    /// `compiled` is set for handles created by transpiled programs: the body then runs as
+    /// generated Rust code, while `body` still describes it (for `func2str` and captures).
+    Anon { params: Vec<String>, body: Expr, captured: Vec<(String, Value)>, compiled: Option<runtime::AnonCode> },
 }
 
 impl Handle {
@@ -186,6 +209,11 @@ pub struct Interpreter {
     pub clear_requested: bool,
     /// Open files, search path and environment overrides (see `interp_io.rs`).
     io: io_ext::IoState,
+    /// Transpiled function bodies, keyed by name with the definition they implement.
+    compiled: HashMap<String, (Rc<FuncDef>, runtime::BodyCode)>,
+    /// Original call arguments for `note_call_args` when a transpiled program evaluates a
+    /// call whose arguments were precomputed (see `interp_runtime.rs`).
+    note_override: Option<(usize, Vec<Expr>)>,
 }
 
 impl Interpreter {
@@ -206,6 +234,8 @@ impl Interpreter {
             exit_requested: None,
             clear_requested: false,
             io: io_ext::IoState::default(),
+            compiled: HashMap::new(),
+            note_override: None,
         }
     }
 
@@ -219,6 +249,7 @@ impl Interpreter {
         let mut v: Vec<_> = self.frames[0]
             .vars
             .iter()
+            .filter(|(k, _)| !runtime::is_temp(k))
             .map(|(k, val)| {
                 let desc = match val {
                     Value::Num(m) => format!("{}x{} double", m.nrows(), m.ncols()),
@@ -237,7 +268,7 @@ impl Interpreter {
 
     /// Global variables as `(name, short value preview)` pairs, sorted by name.
     pub fn workspace_values(&self) -> Vec<(String, String)> {
-        let mut v: Vec<_> = self.frames[0].vars.iter().map(|(k, val)| (k.clone(), preview(val))).collect();
+        let mut v: Vec<_> = self.frames[0].vars.iter().filter(|(k, _)| !runtime::is_temp(k)).map(|(k, val)| (k.clone(), preview(val))).collect();
         v.sort();
         v
     }
@@ -631,14 +662,14 @@ impl Interpreter {
             if params.contains(&n) || captured.iter().any(|(c, _): &(String, Value)| *c == n) { continue; }
             if let Some(v) = self.lookup(&n) { captured.push((n, v.clone())); }
         }
-        Value::Func(Rc::new(Handle::Anon { params: params.to_vec(), body: body.clone(), captured }))
+        Value::Func(Rc::new(Handle::Anon { params: params.to_vec(), body: body.clone(), captured, compiled: None }))
     }
 
     /// Calls a function handle with already-evaluated arguments.
     pub fn call_handle(&mut self, h: &Handle, args: Vec<Value>, nargout: usize) -> RResult<Vec<Value>> {
         match h {
             Handle::Named(name) => self.call(name, args, nargout),
-            Handle::Anon { params, body, captured } => {
+            Handle::Anon { params, body, captured, compiled } => {
                 let variadic = params.last().is_some_and(|p| p == "varargin");
                 if args.len() > params.len() && !variadic {
                     return Err(ScriptError::runtime("@<anonymous>: function called with too many inputs"));
@@ -657,7 +688,10 @@ impl Interpreter {
                     if p != "~" { vars.insert(p.clone(), a); }
                 }
                 self.frames.push(Frame { vars });
-                let res = self.eval_multi(body, nargout);
+                let res = match compiled {
+                    Some(code) => (code.0)(self, nargout),
+                    None => self.eval_multi(body, nargout),
+                };
                 self.frames.pop();
                 res
             }
@@ -890,13 +924,6 @@ fn complex_binary(op: BinOp, a: &CMatrix, b: &CMatrix) -> RResult<Value> {
         BinOp::ELDiv => cx::ediv(b, a)?,
         BinOp::EPow => a.epow(b)?,
         BinOp::Pow if a.re.len() == 1 && b.re.len() == 1 => a.epow(b)?,
-        BinOp::Pow if b.re.len() == 1 && b.im[[0, 0]] == 0.0 && b.re[[0, 0]].fract() == 0.0 && b.re[[0, 0]] >= 0.0 && a.dim().0 == a.dim().1 => {
-            let mut result = CMatrix::from_real(Matrix::eye(a.dim().0));
-            for _ in 0..b.re[[0, 0]] as usize {
-                result = cx::mul(&result, a)?;
-            }
-            result
-        }
         BinOp::Div => decomp::rdivide(a, b)?,
         BinOp::LDiv => decomp::solve(a, b)?,
         BinOp::Pow if b.re.len() == 1 && a.dim().0 == a.dim().1 => decomp::mpower(a, (b.re[[0, 0]], b.im[[0, 0]]))?,
@@ -1254,7 +1281,10 @@ impl Interpreter {
         vars.insert("nargout".into(), Value::num(nargout as f64));
         self.frames.push(Frame { vars });
         common::enter_function(&f.name);
-        let res = self.exec_block(&f.body);
+        let res = match self.compiled_body(f) {
+            Some(code) => code(self).map(|_| Flow::Normal),
+            None => self.exec_block(&f.body),
+        };
         common::leave_function();
         let frame = self.frames.pop().unwrap();
         res?;

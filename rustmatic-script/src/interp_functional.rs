@@ -104,21 +104,6 @@ fn operator_expr(name: &str, nargs: usize) -> Option<Expr> {
     (nargs == 2).then(|| Expr::Binary(bin, p(0), p(1)))
 }
 
-/// Octave's continued-fraction text for `rat(x)`: `[3, 7, 16]` becomes `3 + 1/(7 + 1/16)`;
-/// a negative final term is parenthesised, as in `1 + 1/(-4)`.
-fn rat_string(terms: &[f64]) -> String {
-    let int = |t: f64| if t.is_nan() { "NaN".to_string() } else { format!("{}", t as i64) };
-    let Some((&first, rest)) = terms.split_first() else { return String::new() };
-    let mut s = int(first);
-    let n = rest.len();
-    for (k, &t) in rest.iter().enumerate() {
-        let last = k + 1 == n;
-        if last && t >= 0.0 { s += &format!(" + 1/{}", int(t)); } else { s += &format!(" + 1/({}", int(t)); }
-    }
-    let opens = if rest.last().is_some_and(|&t| t >= 0.0) { n - 1 } else { n };
-    s + &")".repeat(opens)
-}
-
 /// Builtins that accept or produce function handles and therefore bypass the numeric guards.
 pub(super) const FUNCTIONAL_BUILTINS: &[&str] = &[
     "feval", "func2str", "str2func", "is_function_handle", "class", "isa", "arrayfun", "bsxfun", "fzero", "fminbnd", "fminsearch",
@@ -146,7 +131,7 @@ impl Interpreter {
         let stmts = crate::parser::parse(s)?;
         match stmts.as_slice() {
             [Stmt::Expr { expr: Expr::AnonFn(params, body), .. }] => {
-                Ok(Rc::new(Handle::Anon { params: params.clone(), body: (**body).clone(), captured: vec![] }))
+                Ok(Rc::new(Handle::Anon { params: params.clone(), body: (**body).clone(), captured: vec![], compiled: None }))
             }
             [Stmt::Expr { expr: Expr::FuncHandle(n), .. }] => Ok(Rc::new(Handle::Named(n.clone()))),
             _ => Err(ScriptError::runtime("str2func: invalid function string")),
@@ -204,7 +189,7 @@ impl Interpreter {
             _ if operator_expr(name, args.len()).is_some() => {
                 let body = operator_expr(name, args.len()).unwrap();
                 let params = (0..args.len()).map(|k| format!("__op{k}")).collect();
-                let h = Handle::Anon { params, body, captured: vec![] };
+                let h = Handle::Anon { params, body, captured: vec![], compiled: None };
                 Ok(Some(self.call_handle(&h, args.to_vec(), nargout.max(1))?))
             }
             "lookup" | "issorted" | "moment" | "accumarray" if args.iter().any(|a| matches!(a, Value::Str(_) | Value::Func(_))) => {
@@ -242,7 +227,7 @@ impl Interpreter {
                     if x.len() != 1 { return Err(ScriptError::runtime("rat: string output is only supported for scalar X")); }
                     let v = x[[0, 0]];
                     let tol = match args.get(1) { Some(t) => scalar_arg(t, name, "TOL")?, None => 1e-6 * v.abs() };
-                    one(Value::Str(rat_string(&rustmatic::elementwise_more::rat_terms(v, tol))))
+                    one(Value::Str(rustmatic::elementwise_more::rat_text(&rustmatic::elementwise_more::rat_terms(v, tol))))
                 }
                 _ => Err(bad()),
             },
@@ -354,17 +339,8 @@ impl Interpreter {
     fn bsxfun(&mut self, args: &[Value]) -> RResult<Vec<Value>> {
         let [f, a, b] = args else { return Err(ScriptError::runtime("Invalid call to bsxfun")) };
         let h = self.handle_arg(f, "bsxfun")?;
-        let (a, b) = (real_arg(a, "bsxfun")?, real_arg(b, "bsxfun")?);
-        let common = |x: usize, y: usize| -> RResult<usize> {
-            if x == y || y == 1 { Ok(x) } else if x == 1 { Ok(y) } else {
-                Err(ScriptError::runtime(format!(
-                    "bsxfun: dimensions of A and B must match (A is {}x{}, B is {}x{})", a.nrows(), a.ncols(), b.nrows(), b.ncols()
-                )))
-            }
-        };
-        let dim = (common(a.nrows(), b.nrows())?, common(a.ncols(), b.ncols())?);
-        let expand = |m: &Matrix| -> Matrix { m.broadcast(dim).map(|v| v.to_owned()).unwrap_or_else(|| m.clone()) };
-        let r = self.call_handle1(&h, vec![Value::Num(expand(&a)), Value::Num(expand(&b))])?;
+        let (a, b) = rustmatic::ops::expand_pair(&real_arg(a, "bsxfun")?, &real_arg(b, "bsxfun")?, "bsxfun")?;
+        let r = self.call_handle1(&h, vec![Value::Num(a), Value::Num(b)])?;
         Ok(vec![r])
     }
 
@@ -392,7 +368,7 @@ impl Interpreter {
                     Ok(y)
                 };
                 let r = optimize::fzero(f, &x0, &opts)?;
-                let (bx, by) = fzero_bracket(r.x, r.fval, &evals);
+                let (bx, by) = optimize::fzero_bracket(r.x, r.fval, &evals);
                 let output = vec![
                     field("iterations", count(r.iterations)),
                     field("funcCount", count(r.func_count)),
@@ -632,22 +608,5 @@ fn scalar_option(v: &Value, name: &str, key: &str) -> RResult<f64> {
     match v {
         Value::Num(m) if m.len() == 1 => Ok(m[[0, 0]]),
         _ => Err(ScriptError::runtime(format!("{name}: option {key} must be a real scalar"))),
-    }
-}
-
-/// The final `fzero` bracket `[a b]` with function values `[fa fb]`: the root itself when it
-/// is exact, otherwise the root and the nearest evaluated point with the opposite sign.
-fn fzero_bracket(x: f64, fx: f64, evals: &[(f64, f64)]) -> ([f64; 2], [f64; 2]) {
-    if fx == 0.0 {
-        return ([x, x], [fx, fx]);
-    }
-    let other = evals
-        .iter()
-        .filter(|(_, y)| y.signum() != fx.signum() && !y.is_nan())
-        .min_by(|p, q| (p.0 - x).abs().partial_cmp(&(q.0 - x).abs()).unwrap_or(std::cmp::Ordering::Equal));
-    match other {
-        Some(&(o, fo)) if o < x => ([o, x], [fo, fx]),
-        Some(&(o, fo)) => ([x, o], [fx, fo]),
-        None => ([f64::NAN; 2], [f64::NAN; 2]),
     }
 }

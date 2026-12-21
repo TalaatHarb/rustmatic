@@ -1076,10 +1076,37 @@ pub fn lsqnonneg(c: &Matrix, d: &Matrix) -> Result<(Matrix, f64, Matrix)> {
     Ok((crate::col(x), resnorm, crate::col(r)))
 }
 
+/// The final `fzero` bracket `[a b]` with function values `[fa fb]`, from the root `x`
+/// (`fx = f(x)`) and the evaluated points: the root itself when it is exact, otherwise the
+/// root and the nearest evaluated point with the opposite sign (NaN when there is none).
+pub fn fzero_bracket(x: f64, fx: f64, evals: &[(f64, f64)]) -> ([f64; 2], [f64; 2]) {
+    if fx == 0.0 {
+        return ([x, x], [fx, fx]);
+    }
+    let other = evals
+        .iter()
+        .filter(|(_, y)| y.signum() != fx.signum() && !y.is_nan())
+        .min_by(|p, q| (p.0 - x).abs().partial_cmp(&(q.0 - x).abs()).unwrap_or(std::cmp::Ordering::Equal));
+    match other {
+        Some(&(o, fo)) if o < x => ([o, x], [fo, fx]),
+        Some(&(o, fo)) => ([x, o], [fx, fo]),
+        None => ([f64::NAN; 2], [f64::NAN; 2]),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::{col, row, scalar};
+
+    #[test]
+    fn fzero_bracket_picks_nearest_sign_change() {
+        assert_eq!(fzero_bracket(1.0, 0.0, &[]), ([1.0, 1.0], [0.0, 0.0]));
+        let evals = [(0.0, -1.0), (2.0, 3.0), (1.5, 0.5), (0.8, -0.1)];
+        assert_eq!(fzero_bracket(1.0, 0.1, &evals), ([0.8, 1.0], [-0.1, 0.1]));
+        assert_eq!(fzero_bracket(1.0, -0.1, &evals), ([1.0, 1.5], [-0.1, 0.5]));
+        assert!(fzero_bracket(1.0, 0.1, &[(2.0, 1.0)]).0[0].is_nan());
+    }
 
     fn opts() -> OptimOptions {
         OptimOptions::default()

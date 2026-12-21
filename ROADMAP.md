@@ -8,7 +8,7 @@ Legend: [x] implemented, [ ] planned. Checked items describe the supported subse
 - [x] `class` (`double`, `char`, `function_handle`) and `isa` (including `numeric`/`float`)
 - [x] `exist` for files and folders (2/7) and for `name.m` functions found lazily in the current directory or on the `addpath` search path
 - [ ] `which`
-- [x] Function handles (`@name`) and anonymous functions (`@(x) ...`) with value capture, Octave-style display, `feval`, `func2str`, `str2func`, `is_function_handle`; interpreter only (the transpiler rejects them)
+- [x] Function handles (`@name`) and anonymous functions (`@(x) ...`) with value capture, Octave-style display, `feval`, `func2str`, `str2func`, `is_function_handle`; transpiled through the dynamic backend
 - [x] `arrayfun` with uniform outputs (multiple outputs supported), `bsxfun`, and operator functions (`plus`, `minus`, `times`, `mtimes`, `power`, `eq`, `and`, `not`, `transpose`, ...)
 - [x] `cellfun` (handles or function names such as `'isempty'`)/`structfun` and `arrayfun` with `'UniformOutput', false` (cell results) and `'ErrorHandler'`; interpreter only
 - [ ] Nested function handles to subfunctions
@@ -25,7 +25,7 @@ Legend: [x] implemented, [ ] planned. Checked items describe the supported subse
 - [ ] True logical type, integer types (`int8`..`uint64`) and `single` with integer arithmetic semantics, `typecast`
 - [x] complex numbers (`real`, `imag`, `conj`, `angle`, `isreal`)
 - [x] Additive core N-D real array storage, reshape and elementwise broadcasting (`DenseArray`); script integration remains planned
-- [x] 2-D cell arrays and struct arrays (interpreter only): `{}` literals, `c{i}`/`c(i)` indexing, comma-separated lists (`c{:}`, `[s.f]`), nested and growing assignment (`s.a.b = 1`, `s(2).x = 3`, `c{end+1} = v`), dynamic fields `s.(name)`, deletion, Octave-style display, `for` over cells, cell `case` labels, and the builtins `cell`, `iscell`, `iscellstr`, `isstruct`, `struct`, `fieldnames`, `numfields`, `isfield`, `rmfield`, `setfield`, `getfield`, `orderfields`, `struct2cell`, `cell2struct`, `num2cell`, `cell2mat`, `deal`; the transpiler rejects them
+- [x] 2-D cell arrays and struct arrays (interpreter only): `{}` literals, `c{i}`/`c(i)` indexing, comma-separated lists (`c{:}`, `[s.f]`), nested and growing assignment (`s.a.b = 1`, `s(2).x = 3`, `c{end+1} = v`), dynamic fields `s.(name)`, deletion, Octave-style display, `for` over cells, cell `case` labels, and the builtins `cell`, `iscell`, `iscellstr`, `isstruct`, `struct`, `fieldnames`, `numfields`, `isfield`, `rmfield`, `setfield`, `getfield`, `orderfields`, `struct2cell`, `cell2struct`, `num2cell`, `cell2mat`, `deal`; transpiled through the dynamic backend
 - [x] `mat2cell` and `cellslices` (interpreter only)
 - [ ] N-D cell and struct arrays
 - [ ] N-d arrays (`cat`, `permute`, `squeeze`)

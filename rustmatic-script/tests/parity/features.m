@@ -1,0 +1,203 @@
+%%%% case feature_try_in_loops
+for k = 1:5
+  try
+    if k == 2, continue; end
+    if k == 4, break; end
+    error('my:id', 'failed at %d', k);
+  catch e
+    printf('%d %s %s\n', k, e.identifier, e.message);
+  end
+end
+%%%% case feature_return_from_try
+function r = f(x)
+  r = 0;
+  try
+    if x > 0
+      r = 1;
+      return;
+    end
+    error('neg');
+  catch err
+    r = -1;
+  end
+  r = r + 10;
+end
+disp([f(1) f(-1)])
+%%%% case feature_nested_try
+try
+  try
+    error('inner');
+  catch a
+    error('outer: %s', a.message);
+  end
+catch b
+  disp(b.message)
+end
+x = lasterr()
+%%%% case feature_do_until_continue
+i = 0;
+do
+  i++;
+  if mod(i, 2), continue; end
+  printf('%d ', i);
+until i >= 6
+printf('\n');
+%%%% case feature_while_break_nested
+n = 0;
+while true
+  n = n + 1;
+  for j = 1:3
+    if j == 2, break; end
+  end
+  if n > 3, break; end
+end
+disp(n)
+%%%% case feature_switch_cells
+for v = {'a', 'b', 3, 'z'}
+  x = v{1};
+  switch x
+    case {'a', 'b'}
+      disp('letter')
+    case 3
+      disp('three')
+    otherwise
+      disp('other')
+  end
+end
+%%%% case feature_recursion_and_varargs
+function varargout = multi(varargin)
+  for k = 1:nargout
+    varargout{k} = numel(varargin) * k;
+  end
+end
+function r = fact(n)
+  if n <= 1
+    r = 1;
+  else
+    r = n * fact(n - 1);
+  end
+end
+[a, b, c] = multi(1, 2);
+printf('%d %d %d %d\n', a, b, c, fact(6));
+%%%% case feature_nargin_defaults
+function s = add(a, b)
+  if nargin < 2
+    b = 100;
+  end
+  s = a + b;
+end
+disp(add(1))
+disp(add(1, 2))
+%%%% case feature_inputname_assert
+function show(v)
+  printf('%s\n', inputname(1));
+end
+alpha = 3;
+show(alpha)
+try
+  assert(alpha == 4)
+catch e
+  disp(e.message)
+end
+%%%% case feature_eval_and_assignin
+eval('q = 7;');
+disp(q)
+eval('bad syntax here (', 'disp(''caught'')');
+function setit()
+  assignin('base', 'zz', 42);
+end
+setit();
+disp(zz)
+%%%% case feature_anonymous_capture
+k = 3;
+g = @(x) x * k;
+k = 10;
+disp(g(2))
+h = @(f, y) f(y) + 1;
+disp(h(g, 4))
+disp(func2str(g))
+c = cellfun(@(s) numel(s), {'ab', 'cde', ''});
+disp(c)
+%%%% case feature_end_in_nested_index
+a = magic(4);
+b = a(end, [1 end]);
+c = {1:5, 'hello'};
+disp(c{2}(end-1:end))
+disp(b)
+s.data = [4 5 6];
+disp(s.data(end))
+%%%% case feature_cs_lists
+c = {1, 'two', [3 4]};
+[x, y, z] = c{:};
+disp(y)
+s(1).v = 1; s(2).v = 2;
+disp([s.v])
+printf('%d\n', c{[1 3]});
+%%%% case feature_complex_values
+z = 3 + 4i;
+disp(abs(z))
+w = sqrt(-4)
+r = roots([1 0 4])
+p = (-8)^(1/3)
+%%%% case feature_strings_and_structs
+s = struct('name', 'Ann', 'age', 30);
+s.tags = {'x', 'y'};
+f = fieldnames(s);
+printf('%s;', f{:}); printf('\n');
+t = sprintf('%s is %d', s.name, s.age);
+disp(upper(t))
+names = strsplit('a,b,c', ',');
+disp(strjoin(names(end:-1:1), '-'))
+%%%% case feature_exit_code
+disp('before')
+exit(3)
+disp('after')
+%%%% case feature_uncaught_error
+x = [1 2 3];
+y = x(5);
+%%%% case feature_ans_and_display
+3 + 4;
+disp(ans)
+x = int2str(2.6)
+[1 2; 3 4]
+%%%% case feature_function_handles
+function y = sq(x)
+  y = x .^ 2;
+end
+h = @sq;
+disp(feval(h, 3))
+g = str2func('@(a) a + 1');
+disp(arrayfun(g, [1 2 3]))
+disp(fzero(@(x) x^2 - 4, [0 5]))
+k = cellfun(@isempty, {[], 1, ''});
+disp(k)
+%%%% case feature_input_and_plot
+v = input('value? ');
+printf('%d\n', v * 2);
+plot(1:3, [v 1 2]);
+%%%% case feature_who_and_exist
+a = 1; b = 'x';
+who
+printf('%d %d\n', exist('a'), exist('nope'));
+%%%% case feature_indexed_assignment_growth
+x = [];
+x(3) = 5;
+x(end+1) = 6;
+x([1 2]) = [];
+disp(x)
+c = {};
+c{2} = 'b';
+disp(size(c))
+s = struct();
+s.a.b.c = 1;
+disp(s.a.b.c)
+%%%% case feature_numeric_backend_basics
+function [s, p] = sp(a, b)
+  s = a + b;
+  p = a * b;
+end
+[s, p] = sp(3, 4);
+m = zeros(2);
+m(2, :) = [s p];
+disp(m)
+printf('%g\n', sum(m(:)) ^ 2);

@@ -1,4 +1,5 @@
 use rustmatic_script::{run_to_string, transpile};
+use rustmatic_script::transpile::transpile_numeric;
 
 fn run(src: &str) -> String {
     run_to_string(src).unwrap_or_else(|e| panic!("script failed: {e}"))
@@ -95,9 +96,12 @@ fn special_functions_from_scripts() {
 
 #[test]
 fn transpiler_rejects_handles() {
-    let e = transpile("f = @(x) x + 1;").unwrap_err();
+    let e = transpile_numeric("f = @(x) x + 1;").unwrap_err();
     assert!(e.message.contains("function handles"));
-    assert!(transpile("f = @sin;").is_err());
-    assert!(transpile("x = quad('sin', 0, 1);").unwrap_err().message.contains("quad"));
-    assert!(transpile("x = plus(1, 2);").is_err());
+    assert!(transpile_numeric("f = @sin;").is_err());
+    assert!(transpile_numeric("x = quad('sin', 0, 1);").unwrap_err().message.contains("quad"));
+    assert!(transpile_numeric("x = plus(1, 2);").is_err());
+    // Anonymous function bodies are compiled to Rust functions by the dynamic backend.
+    let rs = transpile("f = @(x) x + 1; disp(f(2))").unwrap();
+    assert!(rs.contains("rt.rt_anon(") && rs.contains("fn __anon"));
 }

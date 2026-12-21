@@ -1,8 +1,9 @@
-//! Transpiler from the supported Octave subset to a standalone Rust program that uses `rustmatic`.
+//! Transpiler from Octave scripts to Rust programs.
 //!
-//! Every variable becomes a `rustmatic::Matrix`; string literals are only supported as arguments to
-//! I/O and plotting calls (`disp`, `printf`, `plot`, `title`, ...). Unsupported constructs are
-//! reported as errors rather than silently mistranslated.
+//! [`transpile`] first tries the numeric backend ([`transpile_numeric`]): every variable becomes a
+//! `rustmatic::Matrix`, string literals are only allowed as arguments to I/O and plotting calls,
+//! and anything whose behavior could differ from the interpreter is rejected. Other scripts go to
+//! the dynamic backend ([`transpile_dynamic`]), which supports the whole interpreter language.
 
 use crate::ScriptError;
 use crate::ast::*;
@@ -43,8 +44,27 @@ const INTERP_ONLY_BUILTINS: &[&str] = &[
     "odeget", "powerset", "uniquetol", "polyeig",
 ];
 
+/// Builtins the interpreter intercepts only for string, class-name or complex arguments; with
+/// real matrix arguments (all the numeric backend emits) they reach the same core dispatch.
+const NUMERIC_PASSTHROUGH: &[&str] = &[
+    "zeros", "ones", "eye", "rand", "randn", "randi", "fliplr", "flipud", "flip", "intmax", "intmin", "repmat", "double",
+    "unique", "union", "intersect", "setdiff", "setxor", "ismember", "poly",
+];
+
+/// True when the numeric backend cannot emit a call to builtin `name` that behaves exactly like
+/// the interpreter; such scripts fall back to the dynamic backend.
 fn unsupported_builtin(name: &str) -> bool {
-    HANDLE_BUILTINS.contains(&name) || INTERP_ONLY_BUILTINS.contains(&name) || IO_ONLY_BUILTINS.contains(&name)
+    if HANDLE_BUILTINS.contains(&name) || INTERP_ONLY_BUILTINS.contains(&name) || IO_ONLY_BUILTINS.contains(&name) {
+        return true;
+    }
+    if NUMERIC_PASSTHROUGH.contains(&name) {
+        return false;
+    }
+    if rustmatic::plot::FUNCTIONS.contains(&name) {
+        // Figure switching and closing save or discard the pending figure in the interpreter.
+        return matches!(name, "figure" | "close");
+    }
+    crate::interp::intercepted_builtin(name) || matches!(rustmatic::builtin::call(name, &[], 0), Ok(None))
 }
 
 /// File, file-system, environment and date-text builtins implemented only by the interpreter
@@ -82,26 +102,40 @@ fn __call1(name: &str, args: &[Matrix]) -> R<Matrix> {
     Ok(__call(name, args, 1)?.remove(0))
 }
 
-fn __input(prompt: &str) -> R<Matrix> {
-    use std::io::Write;
-    print!("{prompt}");
-    std::io::stdout().flush().ok();
-    let mut line = String::new();
-    if std::io::stdin().read_line(&mut line).map_err(|e| rustmatic::Error::new(e.to_string()))? == 0 {
-        return Err(rustmatic::Error::new("input: reading user-input failed!"));
+std::thread_local! {
+    static __DEPTH: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+/// Mirrors the interpreter's recursion limit.
+struct __Frame;
+
+impl __Frame {
+    fn enter() -> R<__Frame> {
+        if __DEPTH.with(|d| d.get()) >= 256 {
+            return Err(rustmatic::Error::new("max_recursion_depth exceeded"));
+        }
+        __DEPTH.with(|d| d.set(d.get() + 1));
+        Ok(__Frame)
     }
-    let nums: Vec<f64> = line
-        .trim()
-        .trim_matches(|c| c == '[' || c == ']')
-        .split(|c: char| c.is_whitespace() || c == ',')
-        .filter(|t| !t.is_empty())
-        .map(|t| t.parse::<f64>().map_err(|_| rustmatic::Error::new("input: invalid numeric expression")))
-        .collect::<R<_>>()?;
-    Ok(if nums.is_empty() { Matrix::zeros((0, 0)) } else { rustmatic::row(nums) })
+}
+
+impl Drop for __Frame {
+    fn drop(&mut self) {
+        __DEPTH.with(|d| d.set(d.get() - 1));
+    }
 }
 
 fn main() {
-    if let Err(e) = __run() {
+    let worker = std::thread::Builder::new().stack_size(256 * 1024 * 1024).spawn(|| {
+        let result = __run();
+        use std::io::Write;
+        std::io::stdout().flush().ok();
+        if plot::has_data() && plot::save_svg("figure1.svg").is_ok() {
+            eprintln!("figure saved to figure1.svg");
+        }
+        result
+    });
+    if let Err(e) = worker.expect("failed to spawn the program thread").join().expect("program thread panicked") {
         eprintln!("error: {e}");
         std::process::exit(1);
     }
@@ -137,8 +171,29 @@ fn lit(s: &str) -> String {
     format!("{s:?}")
 }
 
-/// Translates a script to Rust source text.
+/// Translates a script to a standalone Rust program.
+///
+/// Numeric-only scripts the matrix backend can translate faithfully become plain `rustmatic`
+/// programs (see [`transpile_numeric`]); every other script falls back to
+/// [`transpile_dynamic`], whose programs also depend on `rustmatic-script`.
 pub fn transpile(src: &str) -> Result<String, ScriptError> {
+    match transpile_numeric(src) {
+        Ok(rs) => Ok(rs),
+        Err(_) => transpile_dynamic(src),
+    }
+}
+
+/// Translates a script with the dynamic backend: generated Rust for statements, control flow
+/// and functions on top of `rustmatic_script::runtime`, supporting the whole interpreter
+/// language.
+pub fn transpile_dynamic(src: &str) -> Result<String, ScriptError> {
+    let program = crate::parse(src)?;
+    crate::transpile_dynamic::transpile_dynamic(src, &program)
+}
+
+/// Translates a numeric-only script to a program that depends only on `rustmatic`. Scripts
+/// using values or builtins it cannot reproduce exactly are rejected with an error.
+pub fn transpile_numeric(src: &str) -> Result<String, ScriptError> {
     let program = crate::parse(src)?;
     let mut g = Gen { out: String::new(), indent: 0, funcs: HashMap::new(), vars: BTreeSet::new(), end_ctx: vec![], counter: 0, in_function: None };
     for s in &program {
@@ -158,13 +213,18 @@ pub fn transpile(src: &str) -> Result<String, ScriptError> {
     g.indent += 1;
     g.declare_vars(&[]);
     g.block(&main_body)?;
-    g.line("if plot::has_data() {");
-    g.line("    plot::save_svg(\"figure1.svg\")?;");
-    g.line("}");
     g.line("Ok(())");
     g.indent -= 1;
     g.line("}");
     Ok(g.out)
+}
+
+fn integer_literal(e: &Expr) -> bool {
+    match e {
+        Expr::Num(n) => n.fract() == 0.0,
+        Expr::Unary(UnOp::Neg | UnOp::Plus, a) => integer_literal(a),
+        _ => false,
+    }
 }
 
 fn collect_vars(stmts: &[Stmt]) -> BTreeSet<String> {
@@ -216,6 +276,7 @@ impl Gen {
         let params: Vec<String> = f.params.iter().enumerate().map(|(i, p)| if p == "~" { format!("_p{i}: Matrix") } else { format!("mut {}: Matrix", ident(p)) }).collect();
         self.line(&format!("\nfn f_{}({}) -> R<{ret}> {{", f.name, params.join(", ")));
         self.indent += 1;
+        self.line("let __frame = __Frame::enter()?;");
         self.in_function = Some(f.clone());
         let skip: Vec<String> = f.params.clone();
         self.declare_vars(&skip);
@@ -348,12 +409,12 @@ impl Gen {
 
     fn command(&mut self, name: &str, args: &[String]) -> TResult<()> {
         match name {
-            "hold" | "grid" | "axis" | "close" => {
+            "hold" | "grid" | "axis" => {
                 let words: Vec<Expr> = args.iter().map(|a| Expr::Str(a.clone())).collect();
                 self.plot_generic(name, &words)?;
             }
-            n if IO_ONLY_BUILTINS.contains(&n) => return err(handle_unsupported(n)),
-            _ => {}
+            "clc" | "more" | "pkg" => {}
+            n => return err(handle_unsupported(n)),
         }
         Ok(())
     }
@@ -519,13 +580,20 @@ impl Gen {
             }
             "error" => {
                 let Some(f) = args.first() else { return err("error requires a message") };
+                if let (Expr::Str(id), true) = (f, args.len() > 1) {
+                    if id.contains(':') && !id.contains(char::is_whitespace) {
+                        return err("error identifiers are not supported by the numeric backend");
+                    }
+                }
                 let fmt = self.str_arg(f, "error message")?;
                 let a = self.fmt_args(&args[1..])?;
                 self.line(&format!("return Err(rustmatic::Error::new(format::sprintf({fmt}, {a})));"));
             }
             "fplot" => return err("fplot is not supported by the transpiler (function handles)"),
+            "figure" | "close" => return err(format!("{name} is not supported by the numeric backend")),
             n if rustmatic::plot::FUNCTIONS.contains(&n) => self.plot_generic(n, args)?,
-            "clc" | "more" | "format" | "fflush" | "pause" | "pkg" | "clear" => {}
+            "clc" | "more" | "fflush" | "pause" | "pkg" => {}
+            "format" | "clear" => return err(format!("{name} is not supported by the numeric backend")),
             _ => return Ok(false),
         }
         Ok(true)
@@ -611,6 +679,9 @@ impl Gen {
                 match op { UnOp::Neg => format!("ops::neg(&{a})"), UnOp::Plus => a, UnOp::Not => format!("ops::not(&{a})") }
             }
             Expr::Binary(BinOp::AndAnd, ..) | Expr::Binary(BinOp::OrOr, ..) => format!("ops::from_bool({})", self.cond(e)?),
+            Expr::Binary(BinOp::Pow | BinOp::EPow, _, b) if !integer_literal(b) => {
+                return err("powers with non-integer-literal exponents may produce complex values");
+            }
             Expr::Binary(op, a, b) => {
                 let f = match op {
                     BinOp::Add => "add", BinOp::Sub => "sub", BinOp::Mul => "mul", BinOp::Div => "div", BinOp::LDiv => "ldiv",
@@ -629,12 +700,19 @@ impl Gen {
                 format!("rustmatic::range({start}, {step}, {})", self.scalar_of(b)?)
             }
             Expr::Index(base, args) => {
-                let Expr::Ident(name) = &**base else { return err("indexing a computed value is not supported") };
-                if self.vars.contains(name) {
-                    let a = self.index_args(name, args)?;
-                    format!("index::get(&{}, &[{a}])?", ident(name))
+                if let Expr::Ident(name) = &**base {
+                    if self.vars.contains(name) {
+                        let a = self.index_args(name, args)?;
+                        format!("index::get(&{}, &[{a}])?", ident(name))
+                    } else {
+                        self.value_call(name, args)?
+                    }
                 } else {
-                    self.value_call(name, args)?
+                    let id = self.next_id();
+                    let temp = format!("__index_base{id}");
+                    let value = self.expr(base)?;
+                    let a = self.index_args(&temp, args)?;
+                    format!("{{ let {temp} = {value}; index::get(&{temp}, &[{a}])? }}")
                 }
             }
             Expr::Field(..) | Expr::DynField(..) => return err("struct fields are not supported"),
@@ -663,12 +741,6 @@ impl Gen {
         }
         if unsupported_builtin(name) || matches!(name, "rat" | "rats") {
             return err(handle_unsupported(name));
-        }
-        if name == "input" {
-            return match args {
-                [Expr::Str(p)] => Ok(format!("__input({})?", lit(p))),
-                _ => err("input requires a single string literal prompt (the 's' option is not supported)"),
-            };
         }
         if let ("conv", [a, b, Expr::Str(shape)]) = (name, args) {
             return Ok(format!("rustmatic::polynomial_options::conv_shape(&{}, &{}, {})?", self.expr(a)?, self.expr(b)?, lit(shape)));

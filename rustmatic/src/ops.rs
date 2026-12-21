@@ -26,6 +26,25 @@ pub fn broadcast(a: &Matrix, b: &Matrix, op: &str, f: impl Fn(f64, f64) -> f64) 
     }))
 }
 
+/// Expands singleton dimensions of `a` and `b` to their common size (as `bsxfun` does).
+pub fn expand_pair(a: &Matrix, b: &Matrix, fname: &str) -> Result<(Matrix, Matrix)> {
+    let common = |x: usize, y: usize| -> Result<usize> {
+        if x == y || y == 1 {
+            Ok(x)
+        } else if x == 1 {
+            Ok(y)
+        } else {
+            Err(Error::new(format!(
+                "{fname}: dimensions of A and B must match (A is {}x{}, B is {}x{})",
+                a.nrows(), a.ncols(), b.nrows(), b.ncols()
+            )))
+        }
+    };
+    let dim = (common(a.nrows(), b.nrows())?, common(a.ncols(), b.ncols())?);
+    let expand = |m: &Matrix| m.broadcast(dim).map_or_else(|| m.clone(), |v| v.to_owned());
+    Ok((expand(a), expand(b)))
+}
+
 /// Broadcast elementwise addition, producing `c[i,j] = a[i,j] + b[i,j]`.
 pub fn add(a: &Matrix, b: &Matrix) -> Result<Matrix> { broadcast(a, b, "+", |x, y| x + y) }
 /// Broadcast elementwise subtraction, producing `c[i,j] = a[i,j] - b[i,j]`.
@@ -244,6 +263,15 @@ pub fn from_bool(b: bool) -> Matrix {
 mod tests {
     use super::*;
     use crate::{array, row};
+
+    #[test]
+    fn expand_pair_broadcasts_singletons() {
+        let (a, b) = expand_pair(&row(vec![1.0, 2.0]), &array![[10.0], [20.0]], "bsxfun").unwrap();
+        assert_eq!(a, array![[1.0, 2.0], [1.0, 2.0]]);
+        assert_eq!(b, array![[10.0, 10.0], [20.0, 20.0]]);
+        let e = expand_pair(&row(vec![1.0, 2.0]), &row(vec![1.0, 2.0, 3.0]), "bsxfun").unwrap_err();
+        assert_eq!(e.to_string(), "bsxfun: dimensions of A and B must match (A is 1x2, B is 1x3)");
+    }
 
     #[test]
     fn broadcasting() {

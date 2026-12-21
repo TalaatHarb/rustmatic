@@ -89,19 +89,25 @@ The CLI loads sibling `.m` files whose first non-comment line starts with
 The editor's F5 does the same: it runs the buffer (even unsaved) after the saved
 function files in its folder, and those functions stay callable from the command line.
 
-Transpilation produces Rust source that depends on the `rustmatic` core crate,
-not a self-contained executable. To compile it, install Rust, create a Cargo
-binary project outside this workspace with `cargo new generated-script`, place
-the generated source in its `src/main.rs`, and add a dependency under
-`[dependencies]` in its `Cargo.toml`:
+Transpilation produces Rust source, not a self-contained executable. Every script
+the interpreter runs also transpiles, and the generated program prints the same
+output, errors and exit code. Numeric-only scripts become plain programs on the
+`rustmatic` core crate; scripts using strings, complex numbers, cells, structs,
+function handles, `try/catch`, file I/O, `eval` and other interpreter features
+are compiled to Rust control flow and functions on top of the
+`rustmatic_script::runtime` support library, and also need `rustmatic-script`.
+To compile the output, install Rust, create a Cargo binary project outside this
+workspace with `cargo new generated-script`, place the generated source in its
+`src/main.rs`, and add dependencies under `[dependencies]` in its `Cargo.toml`:
 
 ```toml
 rustmatic = { path = "/absolute/path/to/rustmatic/rustmatic" }
+rustmatic-script = { path = "/absolute/path/to/rustmatic/rustmatic-script" }
 ```
 
-Replace the path with the `rustmatic` crate directory in a source checkout, then
-run `cargo run` from the generated project. The transpiler supports a smaller
-language subset than the interpreter; see the limitations below.
+Replace the paths with the crate directories in a source checkout, then run
+`cargo run` from the generated project. `rustmatic-script` is only needed when
+the generated source contains `use rustmatic_script::runtime::*;`.
 
 Plots are SVG files. `print('name.svg')` writes to the current working
 directory, and the script CLI saves a pending figure as `figureN.svg` there.
@@ -112,7 +118,7 @@ The examples runner redirects figures to `target/examples-output`.
 | Crate | Role |
 |---|---|
 | `rustmatic` | Core operations. Everything is a `Matrix` (`ndarray::Array2<f64>`; scalars are 1x1). Modules: `ops` (broadcast arithmetic, comparison, logic, elementwise math/trig), `linalg` (det, inv, solve, norm, dot, cross), `reduce` (sum, mean, sort, find, reshape, ...), `index` (1-based indexing with auto-grow/delete), `format` (Octave-style display, `sprintf`), `plot` (figure state, SVG output), `builtin` (`call(name, args, nargout)` dispatch by name). |
-| `rustmatic-script` | Octave/MATLAB-like language: `lexer` -> `parser` -> `interp` (tree-walking interpreter) and `transpile` (emits a standalone Rust program that calls the core). `Session` keeps an interpreter alive for interactive front ends. CLI: `rustmatic-script run <file>` / `transpile <file> [out]`. |
+| `rustmatic-script` | Octave/MATLAB-like language: `lexer` -> `parser` -> `interp` (tree-walking interpreter) and `transpile` (emits a Rust program that calls the core, falling back to the `runtime` support library for non-numeric scripts). `Session` keeps an interpreter alive for interactive front ends. CLI: `rustmatic-script run <file>` / `transpile <file> [out]`. |
 | `rustmatic-editor` | ratatui TUI similar to the Octave UI: file tree, syntax-highlighted script editor, command window, workspace pane. F5/Ctrl-R run, Ctrl-S save, Ctrl-O/Ctrl-K open file/folder, Ctrl-B toggle tree, Tab cycle focus, mouse wheel scrolling, mouse/Shift-arrow selection with Ctrl-C/Ctrl-X/Ctrl-V clipboard support (drag in the command window copies output, Ctrl-Y copies the last command's output), Ctrl-Q quit. The command window is a REPL (persistent variables, Up/Down history, cursor editing, `who`/`whos`/`exist`/`clear`/`clc`) and the workspace pane shows size, class and a value preview. `cargo run -p rustmatic-editor -- [file.m|folder]` |
 | `rustmatic-examples` | Sample scripts (single files and multi-file projects in `scripts/<name>/main.m` plus sibling function files). `cargo run -p rustmatic-examples -- list \| run <name> \| transpile <name>`. Figures go to `target/examples-output`. |
 
@@ -132,7 +138,7 @@ Rules of thumb:
 - Search path: `addpath`, `rmpath`, `path`, `genpath`, `run`, `source`; an unknown name `f` is loaded lazily from `f.m` in the current directory, then from the path.
 - Control flow: `if/elseif/else`, `while`, `do ... until`, `for`, `switch`, `break/continue/return`, `try/catch` (`catch ME` gives a struct with `message`, `identifier`, `stack`), user functions (also in sibling `.m` files), `+=`, `x++`.
 - Evaluation and errors: `eval` (with a catch string), `evalc`, `evalin`, `assignin`, `error(id, fmt, ...)`, `MException`, `throw`, `rethrow`, `lasterr`, `assert`, `validateattributes`, `narginchk`, `inputname`, `nthargout`, `rng`. Interpreter only.
-- Complex numbers: literals `3+4i`, `i`/`j`, `complex real imag conj abs angle`, complex arithmetic (`+ - * / .^ '` and `.'`), `exp log sqrt` (negative reals give complex results), indexing, concatenation and display; results narrow to real when every imaginary part is zero. Not supported by the transpiler.
+- Complex numbers: literals `3+4i`, `i`/`j`, `complex real imag conj abs angle`, complex arithmetic (`+ - * / .^ '` and `.'`), `exp log sqrt` (negative reals give complex results), indexing, concatenation and display; results narrow to real when every imaginary part is zero.
 - Linear algebra (real and complex): `eig` (`[V,D] = eig(A)`), `lu`, `qr` (`qr(A,0)` economy), `chol` (`[R,p] = chol(A)`), `svd` (`[U,S,V] = svd(A)`), `rank pinv null orth expm cond det inv`, complex `\` `/` and matrix powers (`A^-1`, `A^0.5`).
 - Signal processing: `fft(x[, n])`, `ifft(x[, n])` (complex results as in Octave), `fftfreq rfftfreq timevec fftshift ifftshift nextpow2`.
 - Function handles: `@sin`, anonymous functions `@(x) x.^2 + a` (capturing `a`), `feval`, `func2str`, `str2func`, `arrayfun`, `bsxfun`, `accumarray(..., @fn)`; functionals `fzero fminbnd fminsearch fminunc fsolve`, `quad quadgk quadl quadv integral dblquad triplequad integral2`, `ode45 ode23`. Interpreter only.
@@ -152,12 +158,9 @@ double arithmetic; `single` only rounds to `f32` precision. There is no separate
 type: 0/1 arrays whose length matches the indexed extent act as masks. `save`/`load`
 read and write only the Octave text format (no binary MAT or HDF5 files), and plots
 are written only as SVG. `containers.Map`, `inputParser`, `string` objects, classdef
-classes and `typecast` are not supported. Complex numbers are supported by the interpreter,
-but not the transpiler. The transpiler is stricter than the interpreter: it supports
-only numeric variables, allows string literals only as arguments to I/O and plot
-calls, and rejects `try/catch`, string variables, cell arrays, structs, function handles,
-and interpreter-only builtins (file and system I/O, `eval`, error objects, `rng`, ...) with a
-`transpile: ...` error.
+classes and `typecast` are not supported. The transpiler accepts every syntactically valid
+script; scripts outside the numeric subset need the `rustmatic-script` crate at
+compile time (see above).
 
 ## Releases
 

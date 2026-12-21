@@ -1,4 +1,5 @@
-use rustmatic_script::{run_to_string, transpile, with_big_stack};
+use rustmatic_script::{run_to_string, with_big_stack};
+use rustmatic_script::transpile::transpile_numeric;
 
 #[test]
 fn real_only_builtins_reject_non_numeric_arguments() {
@@ -102,7 +103,7 @@ fn transpiler_rejects_non_numeric_builtin_literals() {
             for (value, kind) in [("'same'", "string"), ("1+2i", "complex")] {
                 let src = format!("result = {name}({});", args.replace("VALUE", value));
                 let input = src.clone();
-                let error = with_big_stack(move || transpile(&input)).unwrap_err();
+                let error = with_big_stack(move || transpile_numeric(&input)).unwrap_err();
                 assert!(
                     error.message.contains(kind) && error.message.contains("not supported"),
                     "{src}: {error}"

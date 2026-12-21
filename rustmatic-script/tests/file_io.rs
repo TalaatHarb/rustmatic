@@ -1,4 +1,5 @@
 use rustmatic_script::run_to_string;
+use rustmatic_script::transpile::transpile_numeric;
 use std::path::PathBuf;
 
 fn run(src: &str) -> String {
@@ -176,8 +177,10 @@ fn dates_and_times() {
 
 #[test]
 fn transpiler_rejects_file_io() {
-    let e = rustmatic_script::transpile("fid = fopen('x.txt', 'w');").unwrap_err();
+    let e = transpile_numeric("fid = fopen('x.txt', 'w');").unwrap_err();
     assert!(e.message.contains("fopen is not supported by the transpiler"), "{}", e.message);
-    let e = rustmatic_script::transpile("x = 1;\nsave data.txt x").unwrap_err();
+    let e = transpile_numeric("x = 1;\nsave data.txt x").unwrap_err();
     assert!(e.message.contains("save is not supported"), "{}", e.message);
+    // The dynamic backend handles file I/O through the runtime.
+    assert!(rustmatic_script::transpile("x = 1;\nsave data.txt x").unwrap().contains("rt_command(\"save\""));
 }

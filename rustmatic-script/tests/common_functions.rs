@@ -1,4 +1,5 @@
 use rustmatic_script::{run_to_string, transpile};
+use rustmatic_script::transpile::transpile_numeric;
 
 fn run(src: &str) -> String {
     run_to_string(src).unwrap_or_else(|e| panic!("script failed: {e}"))
@@ -113,7 +114,8 @@ fn common_option_forms() {
 #[test]
 fn transpiler_support() {
     for src in ["eval('1')", "x = cell(2);", "assert(1)", "rng(1)", "c = struct();", "[a, b] = deal(1, 2);", "keyboard"] {
-        assert!(transpile(src).unwrap_err().message.contains("not supported"), "{src}");
+        assert!(transpile_numeric(src).unwrap_err().message.contains("not supported"), "{src}");
+        assert!(transpile(src).unwrap().contains("rustmatic_script::runtime"), "{src}");
     }
     let code = transpile("i = sub2ind([3 4], 2, 3); y = int32(2.6); m = movmean([1 2 3], 3); disp(i + y + sum(m))").unwrap();
     assert!(code.contains("\"sub2ind\""));

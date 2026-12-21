@@ -3,6 +3,14 @@
 Octave/MATLAB-style numerics in Rust, with a script interpreter, Rust transpiler,
 terminal editor, and bundled examples.
 
+## Try it in the browser
+
+Open **<https://rustmatic.nextechincubator.com/>** to run scripts without installing anything.
+The web editor runs the interpreter locally as WebAssembly, keeps your files in the browser,
+installs as an app (PWA), and works offline after the first visit.
+
+![Web editor running a plot script, with the workspace and figure panes](img/Web_Editor.PNG)
+
 ## Get started from source
 
 Install Rust 1.85 or newer (edition 2024), clone this repository, and run these
@@ -28,6 +36,8 @@ To open the terminal editor, run `cargo run -p rustmatic-editor -- [file.m | fol
 Without a path it opens `untitled.m`; a folder opens in the file tree and becomes the
 working directory for scripts and figures. The command line and editor share a
 persistent interpreter session.
+
+![Terminal editor with the file tree, editor, workspace and command window](img/Editor.PNG)
 
 | Keys | Action |
 |---|---|
@@ -113,6 +123,8 @@ Plots are SVG files. `print('name.svg')` writes to the current working
 directory, and the script CLI saves a pending figure as `figureN.svg` there.
 The examples runner redirects figures to `target/examples-output`.
 
+<img src="img/SVG_PLOT.PNG" alt="SVG figure written by fft_complex.m: spectrum magnitude and phase subplots" width="480">
+
 ## Workspace layout and conventions
 
 | Crate | Role |
@@ -147,7 +159,7 @@ npm run dev
 
 See [`web/README.md`](web/README.md) for the module contract and deployment.
 
-The hosted editor is at <https://rustmatic.nextechincubator.com>. It is an installable PWA that
+The hosted editor is at <https://rustmatic.nextechincubator.com/>. It is an installable PWA that
 keeps working offline after the first visit. `web/Dockerfile` (build context: repository root)
 builds the wasm module and the site and serves them with nginx; the Kubernetes manifests are in
 [`deploy/k8s`](deploy/k8s/README.md).

@@ -112,6 +112,9 @@ jobs:
         password: ${{ secrets.GITHUB_TOKEN }}
     - name: Build and push web editor image
       uses: docker/build-push-action@v6
+      env:
+        # The build record artifact (*.dockerbuild) breaks the release job's artifact download.
+        DOCKER_BUILD_RECORD_UPLOAD: false
       with:
         context: .
         file: web/Dockerfile
@@ -128,8 +131,13 @@ jobs:
     steps:
     - uses: actions/download-artifact@v4
       with:
+        pattern: binaries-*
         path: dist
         merge-multiple: true
+    - uses: actions/download-artifact@v4
+      with:
+        name: samples
+        path: dist
     - name: Publish release
       env:
         GH_TOKEN: ${{ github.token }}

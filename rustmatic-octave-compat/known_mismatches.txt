@@ -1,0 +1,23 @@
+# Cases whose output is known to differ from GNU Octave (see target/octave-compat/report.md).
+# Regenerate with RUSTMATIC_OCTAVE_TESTS=1 RUSTMATIC_OCTAVE_BLESS=1 cargo test -p rustmatic-octave-compat
+parity_common_functions_11 # OctaveOnlyError
+parity_common_functions_12 # Output
+parity_common_functions_27 # Output
+parity_common_functions_30 # OctaveOnlyError
+parity_common_functions_39 # OctaveOnlyError
+parity_common_functions_47 # OctaveOnlyError
+parity_common_functions_48 # OctaveOnlyError
+parity_common_functions_54 # OctaveOnlyError
+parity_common_functions_55 # OctaveOnlyError
+parity_function_handles_22 # Output
+parity_function_handles_23 # Output
+parity_interpreter_21 # Output
+parity_interpreter_43 # Output
+parity_interpreter_45 # Output
+parity_interpreter_46 # Output
+parity_numeric_ext_11 # Output
+parity_numeric_ext_12 # Output
+parity_numeric_ext_8 # Output
+parity_plotting_10 # OctaveOnlyError
+parity_plotting_3 # Output
+parity_strings_regexp_19 # OctaveOnlyError

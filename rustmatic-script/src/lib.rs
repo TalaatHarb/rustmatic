@@ -91,7 +91,12 @@ impl Write for SharedBuffer {
 pub const STACK_SIZE: usize = 256 * 1024 * 1024;
 
 /// Runs `f` on a thread with a large stack (the interpreter is recursive).
+///
+/// WebAssembly has no threads, so `f` runs inline there; size the stack at link time instead.
 pub fn with_big_stack<T: Send + 'static>(f: impl FnOnce() -> T + Send + 'static) -> T {
+    #[cfg(target_family = "wasm")]
+    return f();
+    #[cfg(not(target_family = "wasm"))]
     std::thread::Builder::new()
         .stack_size(STACK_SIZE)
         .spawn(f)

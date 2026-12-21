@@ -121,13 +121,36 @@ The examples runner redirects figures to `target/examples-output`.
 | `rustmatic-script` | Octave/MATLAB-like language: `lexer` -> `parser` -> `interp` (tree-walking interpreter) and `transpile` (emits a Rust program that calls the core, falling back to the `runtime` support library for non-numeric scripts). `Session` keeps an interpreter alive for interactive front ends. CLI: `rustmatic-script run <file>` / `transpile <file> [out]`. |
 | `rustmatic-editor` | ratatui TUI similar to the Octave UI: file tree, syntax-highlighted script editor, command window, workspace pane. F5/Ctrl-R run, Ctrl-S save, Ctrl-O/Ctrl-K open file/folder, Ctrl-B toggle tree, Tab cycle focus, mouse wheel scrolling, mouse/Shift-arrow selection with Ctrl-C/Ctrl-X/Ctrl-V clipboard support (drag in the command window copies output, Ctrl-Y copies the last command's output), Ctrl-Q quit. The command window is a REPL (persistent variables, Up/Down history, cursor editing, `who`/`whos`/`exist`/`clear`/`clc`) and the workspace pane shows size, class and a value preview. `cargo run -p rustmatic-editor -- [file.m|folder]` |
 | `rustmatic-examples` | Sample scripts (single files and multi-file projects in `scripts/<name>/main.m` plus sibling function files). `cargo run -p rustmatic-examples -- list \| run <name> \| transpile <name>`. Figures go to `target/examples-output`. |
-
+| `rustmatic-wasm` | WASI (`wasm32-wasip1`) reactor module exposing a persistent session to JavaScript (`rm_exec`, `rm_transpile`, `rm_reset`; JSON results with inlined figure SVGs). Build: `cargo build -p rustmatic-wasm --target wasm32-wasip1 --profile wasm`; smoke test: `node rustmatic-wasm/smoke.mjs target/wasm32-wasip1/wasm/rustmatic_wasm.wasm`. Not published. |
+| `rustmatic-octave-compat` | Test-only crate comparing interpreter output with real GNU Octave (opt-in with `RUSTMATIC_OCTAVE_TESTS=1`; see its README and `.github/workflows/octave-compat.yml`). Not published. |
 Rules of thumb:
 
 - New numerical functionality goes in the core first; the interpreter and transpiler reuse it and never reimplement it. A new builtin is added to `rustmatic/src/builtin.rs` (and, if it needs I/O or strings, to `rustmatic-script/src/interp.rs` plus the transpiler's call emission).
 - Indices are 1-based at the script/`index` API level; Rust-side `ndarray` access stays 0-based.
 - Every feature gets a test (core unit tests, `rustmatic-script/tests`, or an example checked by `rustmatic-examples/tests`).
-- The interpreter is recursive: run it on a large-stack thread (`with_big_stack` / `Session`).
+- The interpreter is recursive: run it on a large-stack thread (`with_big_stack` / `Session`). On WebAssembly there are no threads, so both run inline and `rustmatic-wasm` enlarges the module stack at link time.
+
+## Web editor
+
+`web/` is a React + Vite single-page editor (file tree, tabs, console, workspace, figures, transpile
+to Rust) that runs scripts in the browser through the `rustmatic-wasm` module and
+`@bjorn3/browser_wasi_shim`. Project files are mirrored into the module's in-memory WASI file
+system, so `fopen`, `save`/`load` and sibling function files work as on the desktop.
+
+```sh
+rustup target add wasm32-wasip1
+cd web
+npm install
+npm run build:wasm   # builds rustmatic-wasm and copies it to public/rustmatic.wasm
+npm run dev
+```
+
+See [`web/README.md`](web/README.md) for the module contract and deployment.
+
+The hosted editor is at <https://rustmatic.nextechincubator.com>. It is an installable PWA that
+keeps working offline after the first visit. `web/Dockerfile` (build context: repository root)
+builds the wasm module and the site and serves them with nginx; the Kubernetes manifests are in
+[`deploy/k8s`](deploy/k8s/README.md).
 
 ## Supported language
 
@@ -165,8 +188,9 @@ compile time (see above).
 ## Releases
 
 Pushing a tag named `v*` runs `.github/workflows/release.yml`, which publishes the
-platform binaries and `samples.zip` described above to a GitHub release, and publishes the
-`rustmatic` and `rustmatic-script` crates to crates.io using trusted publishing.
+platform binaries and `samples.zip` described above to a GitHub release, publishes the
+`rustmatic` and `rustmatic-script` crates to crates.io using trusted publishing, and pushes
+the web editor image `ghcr.io/talaatharb/rustmatic/web` tagged with the version and `latest`.
 
 To release, bump `version` in the root `Cargo.toml` (both `[workspace.package]` and the
 `[workspace.dependencies]` entries) and push a matching tag, for example `v0.0.9`. The job

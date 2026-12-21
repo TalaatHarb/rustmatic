@@ -656,7 +656,71 @@ pub fn solve(a: &CMatrix, b: &CMatrix) -> Result<CMatrix> {
             am.r, am.c, bm.r, bm.c
         )));
     }
-    Ok(pinv_mat(&am, None)?.mul(&bm).to_cm())
+    Ok(least_squares_qr(&am, &bm).map_or_else(|| pinv_mat(&am, None).map(|p| p.mul(&bm)), Ok)?.to_cm())
+}
+
+/// Least-squares (`m > n`) or minimum-norm (`m < n`) solution of a full-rank non-square system via
+/// Householder QR, which keeps exactly solvable systems exact; `None` when `a` is rank deficient.
+fn least_squares_qr(a: &Mat, b: &Mat) -> Option<Mat> {
+    let k = a.r.min(a.c);
+    let s = svd_full(a).ok()?.1;
+    if k == 0 || s.iter().filter(|&&x| x > rank_tol(&s, a.r, a.c)).count() < k {
+        return None;
+    }
+    let (q, r) = qr_full(&if a.r > a.c { a.clone() } else { a.h() });
+    // One step of iterative refinement removes most of the rounding left by the factorization.
+    let x = qr_solve(a, &q, &r, b);
+    let ax = a.mul(&x);
+    let mut res = Mat::zeros(b.r, b.c);
+    for (i, z) in res.d.iter_mut().enumerate() {
+        *z = b.d[i] - ax.d[i];
+    }
+    let dx = qr_solve(a, &q, &r, &res);
+    let mut out = x;
+    for (i, z) in out.d.iter_mut().enumerate() {
+        *z = *z + dx.d[i];
+    }
+    Some(out)
+}
+
+/// Solves with the QR factors of `a` (`m > n`) or of `a^H` (`m < n`) from [`least_squares_qr`].
+fn qr_solve(a: &Mat, q: &Mat, r: &Mat, b: &Mat) -> Mat {
+    let k = a.r.min(a.c);
+    if a.r > a.c {
+        // a = q r, so x = r[..k, ..k] \ (q^H b)[..k].
+        let qb = q.h().mul(b);
+        let mut x = Mat::zeros(k, b.c);
+        for j in 0..b.c {
+            for i in (0..k).rev() {
+                let mut s = qb[(i, j)];
+                for l in i + 1..k {
+                    s = s - r[(i, l)] * x[(l, j)];
+                }
+                x[(i, j)] = s.div(r[(i, i)]);
+            }
+        }
+        return x;
+    }
+    // a^H = q r, so the minimum-norm solution is q[.., ..k] * (r[..k, ..k]^H \ b).
+    let mut y = Mat::zeros(k, b.c);
+    for j in 0..b.c {
+        for i in 0..k {
+            let mut s = b[(i, j)];
+            for l in 0..i {
+                s = s - r[(l, i)].conj() * y[(l, j)];
+            }
+            y[(i, j)] = s.div(r[(i, i)].conj());
+        }
+    }
+    let mut x = Mat::zeros(a.c, b.c);
+    for i in 0..a.c {
+        for j in 0..b.c {
+            for l in 0..k {
+                x[(i, j)] = x[(i, j)] + q[(i, l)] * y[(l, j)];
+            }
+        }
+    }
+    x
 }
 
 /// Matrix inverse.
@@ -818,6 +882,51 @@ pub fn rank(a: &CMatrix, tol: Option<f64>) -> Result<usize> {
     Ok(s.iter().filter(|&&x| x > tol).count())
 }
 
+/// The `p` argument of [`norm`].
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum NormType {
+    P(f64),
+    Fro,
+}
+
+/// Octave's `norm(a, p)`. Vectors support any `p` (`Inf`/`-Inf` give the largest/smallest
+/// magnitude and `0` counts non-zeros); matrices support `p = 1` (largest column sum), `2` (largest
+/// singular value), `Inf` (largest row sum) and the Frobenius norm. Empty input gives 0.
+pub fn norm(a: &CMatrix, p: NormType) -> Result<f64> {
+    let m = a.abs();
+    if m.is_empty() {
+        return Ok(0.0);
+    }
+    if m.iter().any(|x| x.is_nan()) {
+        return Ok(f64::NAN);
+    }
+    let fro = || m.iter().map(|x| x * x).sum::<f64>().sqrt();
+    let largest = |it: &mut dyn Iterator<Item = f64>| it.fold(0.0, f64::max);
+    if m.nrows() == 1 || m.ncols() == 1 {
+        let p = match p {
+            NormType::Fro => return Ok(fro()),
+            NormType::P(p) => p,
+        };
+        return Ok(if p == 2.0 {
+            fro()
+        } else if p == f64::INFINITY {
+            largest(&mut m.iter().copied())
+        } else if p == f64::NEG_INFINITY {
+            m.iter().copied().fold(f64::INFINITY, f64::min)
+        } else if p == 0.0 {
+            m.iter().filter(|&&x| x != 0.0).count() as f64
+        } else {
+            m.iter().map(|x| x.powf(p)).sum::<f64>().powf(1.0 / p)
+        });
+    }
+    match p {
+        NormType::Fro => Ok(fro()),
+        NormType::P(p) if p == 1.0 => Ok(largest(&mut m.columns().into_iter().map(|c| c.sum()))),
+        NormType::P(p) if p == 2.0 => Ok(singular_values(a)?[[0, 0]]),
+        NormType::P(p) if p == f64::INFINITY => Ok(largest(&mut m.rows().into_iter().map(|r| r.sum()))),
+        NormType::P(_) => Err(Error::new("norm: only p = 1, 2, Inf and 'fro' are supported for matrices")),
+    }
+}
 /// 2-norm condition number (infinite for singular matrices).
 pub fn cond(a: &CMatrix) -> Result<f64> {
     let s = singular_values(a)?;
@@ -948,4 +1057,30 @@ pub fn mpower(a: &CMatrix, p: (f64, f64)) -> Result<CMatrix> {
 /// `a / b` for square `b`.
 fn rdivide_mat(a: &Mat, b: &Mat) -> Result<Mat> {
     Ok(solve_sq(&b.h(), &a.h())?.h())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::array;
+
+    #[test]
+    fn norms_follow_octave() {
+        let n = |m: Matrix, p: NormType| norm(&CMatrix::from_real(m), p).unwrap();
+        let v = array![[1.0, -2.0, 3.0]];
+        assert_eq!(n(v.clone(), NormType::P(1.0)), 6.0);
+        assert_eq!(n(v.clone(), NormType::P(f64::INFINITY)), 3.0);
+        assert_eq!(n(v.clone(), NormType::P(f64::NEG_INFINITY)), 1.0);
+        assert_eq!(n(array![[1.0, 0.0, 3.0]], NormType::P(0.0)), 2.0);
+        assert!((n(v, NormType::P(3.0)) - 36f64.powf(1.0 / 3.0)).abs() < 1e-12);
+        let a = array![[1.0, 2.0], [3.0, 4.0]];
+        assert!((n(a.clone(), NormType::P(2.0)) - 5.464985704219043).abs() < 1e-12);
+        assert_eq!(n(a.clone(), NormType::P(1.0)), 6.0);
+        assert_eq!(n(a.clone(), NormType::P(f64::INFINITY)), 7.0);
+        assert!((n(a.clone(), NormType::Fro) - 30f64.sqrt()).abs() < 1e-12);
+        assert!(norm(&CMatrix::from_real(a), NormType::P(3.0)).is_err());
+        assert_eq!(n(Matrix::zeros((0, 0)), NormType::P(2.0)), 0.0);
+        let z = CMatrix::new(array![[3.0, 0.0], [0.0, 1.0]], array![[4.0, 0.0], [0.0, 0.0]]).unwrap();
+        assert!((norm(&z, NormType::P(2.0)).unwrap() - 5.0).abs() < 1e-12);
+    }
 }

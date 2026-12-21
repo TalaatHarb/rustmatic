@@ -5,7 +5,7 @@ use crate::ast::*;
 use rustmatic::format::{self, FmtArg};
 use rustmatic::index::{self, Arg};
 use rustmatic::complex::{self as cx, CMatrix};
-use rustmatic::{decomp, linalg};
+use rustmatic::decomp;
 use rustmatic::{Matrix, builtin, ops, plot};
 use std::collections::HashMap;
 use std::io::{BufRead, Write};
@@ -1209,7 +1209,23 @@ impl Interpreter {
             "isreal" if matches!(first, Some(Value::Cx(_))) => return real(ops::from_bool(false)),
             "isnumeric" if matches!(first, Some(Value::Cx(_))) => return real(ops::from_bool(true)),
             "double" if matches!(first, Some(Value::Cx(_))) => return one(args[0].clone()),
-            "norm" if any_cx && args.len() == 1 => return one(Value::num(linalg::norm(&args[0].complex().abs()))),
+            "norm" if any_cx || matches!(args.get(1), Some(Value::Str(_))) => {
+                use rustmatic::decomp::NormType;
+                if args.is_empty() || args.len() > 2 {
+                    return Err(ScriptError::runtime("Invalid call to norm"));
+                }
+                let p = match args.get(1) {
+                    None => NormType::P(2.0),
+                    Some(Value::Str(s)) => match s.to_ascii_lowercase().as_str() {
+                        "fro" => NormType::Fro,
+                        "inf" => NormType::P(f64::INFINITY),
+                        "-inf" => NormType::P(f64::NEG_INFINITY),
+                        _ => return Err(ScriptError::runtime(format!("norm: unrecognized option: {s}"))),
+                    },
+                    Some(v) => NormType::P(rustmatic::as_scalar(&v.matrix())?),
+                };
+                return one(Value::num(decomp::norm(&args[0].complex(), p)?));
+            }
             "abs" if any_cx => return real(args[0].complex().abs()),
             "exp" | "log" | "sqrt" => {
                 let Some(v) = first else { return Ok(None) };

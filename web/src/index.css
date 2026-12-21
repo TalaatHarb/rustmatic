@@ -1,0 +1,210 @@
+@import 'tailwindcss';
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* shadcn-style design tokens */
+:root {
+  --background: oklch(0.99 0 0);
+  --foreground: oklch(0.2 0.01 260);
+  --muted: oklch(0.96 0.005 260);
+  --muted-foreground: oklch(0.5 0.02 260);
+  --panel: oklch(0.975 0.004 260);
+  --border: oklch(0.9 0.008 260);
+  --accent: oklch(0.94 0.01 260);
+  --primary: oklch(0.58 0.17 45);
+  --primary-foreground: oklch(0.99 0 0);
+  --destructive: oklch(0.55 0.2 27);
+  --warning: oklch(0.6 0.14 70);
+  --ring: oklch(0.65 0.15 45);
+
+  --syn-keyword: oklch(0.5 0.2 320);
+  --syn-builtin: oklch(0.5 0.12 220);
+  --syn-constant: oklch(0.55 0.13 80);
+  --syn-comment: oklch(0.6 0.02 260);
+  --syn-string: oklch(0.5 0.14 150);
+  --syn-number: oklch(0.55 0.15 50);
+  --syn-operator: oklch(0.5 0.12 260);
+  --syn-type: oklch(0.5 0.14 190);
+}
+
+.dark {
+  --background: oklch(0.19 0.01 260);
+  --foreground: oklch(0.92 0.01 260);
+  --muted: oklch(0.25 0.01 260);
+  --muted-foreground: oklch(0.68 0.02 260);
+  --panel: oklch(0.22 0.01 260);
+  --border: oklch(0.32 0.015 260);
+  --accent: oklch(0.29 0.015 260);
+  --primary: oklch(0.7 0.16 50);
+  --primary-foreground: oklch(0.18 0.01 260);
+  --destructive: oklch(0.7 0.18 25);
+  --warning: oklch(0.8 0.14 80);
+  --ring: oklch(0.7 0.15 50);
+
+  --syn-keyword: oklch(0.75 0.16 320);
+  --syn-builtin: oklch(0.78 0.11 210);
+  --syn-constant: oklch(0.85 0.12 95);
+  --syn-comment: oklch(0.6 0.02 260);
+  --syn-string: oklch(0.78 0.14 145);
+  --syn-number: oklch(0.82 0.13 70);
+  --syn-operator: oklch(0.78 0.09 250);
+  --syn-type: oklch(0.78 0.11 190);
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-panel: var(--panel);
+  --color-border: var(--border);
+  --color-accent: var(--accent);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-destructive: var(--destructive);
+  --color-warning: var(--warning);
+  --color-ring: var(--ring);
+  --font-mono: ui-monospace, 'Cascadia Code', 'JetBrains Mono', Menlo, Consolas, monospace;
+}
+
+@layer base {
+  * {
+    border-color: var(--border);
+  }
+  html,
+  body,
+  #root {
+    height: 100%;
+  }
+  html,
+  body {
+    /* an IDE, not a document: no pull-to-refresh or rubber-banding of the whole page */
+    overscroll-behavior: none;
+  }
+  body {
+    background: var(--background);
+    color: var(--foreground);
+    font-family: ui-sans-serif, system-ui, sans-serif;
+    margin: 0;
+  }
+  :focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 1px;
+  }
+  dialog::backdrop {
+    background: rgb(0 0 0 / 0.45);
+  }
+}
+
+/* CodeMirror */
+.cm-editor {
+  height: 100%;
+  font-size: 13px;
+  background: var(--background);
+  color: var(--foreground);
+}
+.cm-editor .cm-scroller {
+  font-family: var(--font-mono);
+}
+/* 16px on touch screens keeps text readable and stops iOS from zooming in on focus. */
+@media (pointer: coarse) {
+  .cm-editor,
+  .cm-editor .cm-textfield {
+    font-size: 16px;
+  }
+}
+.cm-editor .cm-gutters {
+  background: var(--panel);
+  color: var(--muted-foreground);
+  border-right: 1px solid var(--border);
+}
+.cm-editor .cm-activeLine {
+  background: color-mix(in oklch, var(--accent) 55%, transparent);
+}
+.cm-editor .cm-activeLineGutter {
+  background: var(--accent);
+}
+.cm-editor .cm-cursor {
+  border-left-color: var(--foreground);
+}
+.cm-editor.cm-focused .cm-selectionBackground,
+.cm-editor .cm-selectionBackground,
+.cm-editor ::selection {
+  background: color-mix(in oklch, var(--primary) 30%, transparent) !important;
+}
+.cm-editor .cm-matchingBracket {
+  background: color-mix(in oklch, var(--primary) 25%, transparent);
+  outline: 1px solid color-mix(in oklch, var(--primary) 60%, transparent);
+}
+.cm-editor .cm-panels {
+  background: var(--panel);
+  color: var(--foreground);
+}
+.cm-editor .cm-searchMatch {
+  background: color-mix(in oklch, var(--warning) 35%, transparent);
+}
+.cm-editor .cm-textfield {
+  background: var(--background);
+  border: 1px solid var(--border);
+  color: var(--foreground);
+}
+.cm-editor .cm-button {
+  background: var(--muted);
+  background-image: none;
+  border: 1px solid var(--border);
+  color: var(--foreground);
+}
+
+.syn-keyword {
+  color: var(--syn-keyword);
+  font-weight: 600;
+}
+.syn-builtin {
+  color: var(--syn-builtin);
+}
+.syn-constant {
+  color: var(--syn-constant);
+}
+.syn-comment {
+  color: var(--syn-comment);
+  font-style: italic;
+}
+.syn-string {
+  color: var(--syn-string);
+}
+.syn-number {
+  color: var(--syn-number);
+}
+.syn-operator {
+  color: var(--syn-operator);
+}
+.syn-type {
+  color: var(--syn-type);
+}
+.syn-macro {
+  color: var(--syn-builtin);
+  font-weight: 600;
+}
+
+/* resizable panel separators */
+.resize-handle {
+  background: var(--border);
+  transition: background 120ms;
+}
+.resize-handle:hover,
+.resize-handle[data-separator='active'],
+.resize-handle:focus-visible {
+  background: var(--primary);
+}
+
+/* horizontally scrolling tab strips */
+.tab-strip {
+  display: flex;
+  overflow-x: auto;
+  scrollbar-width: none;
+  scroll-snap-type: inline proximity;
+}
+.tab-strip > * {
+  flex: none;
+  scroll-snap-align: start;
+}

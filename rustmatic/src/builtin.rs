@@ -777,7 +777,14 @@ pub fn call(name: &str, args: &[Matrix], nargout: usize) -> Result<Option<Vec<Ma
         "det" => { need(name, args, 1)?; one(scalar(linalg::det(&args[0])?)) }
         "inv" => { need(name, args, 1)?; one(linalg::inv(&args[0])?) }
         "trace" => { need(name, args, 1)?; one(scalar(linalg::trace(&args[0])?)) }
-        "norm" => { need(name, args, 1)?; one(scalar(linalg::norm(&args[0]))) }
+        "norm" => {
+            if args.is_empty() || args.len() > 2 {
+                return Err(Error::new("Invalid call to norm"));
+            }
+            let p = args.get(1).map(crate::as_scalar).transpose()?.unwrap_or(2.0);
+            let a = crate::complex::CMatrix::from_real(args[0].clone());
+            one(scalar(crate::decomp::norm(&a, crate::decomp::NormType::P(p))?))
+        }
         "dot" => { need(name, args, 2)?; one(scalar(linalg::dot(&args[0], &args[1])?)) }
         "cross" => { need(name, args, 2)?; one(linalg::cross(&args[0], &args[1])?) }
         "mod" => { need(name, args, 2)?; one(ops::modulo(&args[0], &args[1])?) }

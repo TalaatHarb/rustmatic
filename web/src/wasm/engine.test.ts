@@ -1,0 +1,63 @@
+// End-to-end check against the real module when `npm run build:wasm` has produced it.
+import { existsSync, readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { describe, expect, it } from 'vitest';
+import { defaultProject } from '../project/defaults';
+import { projectFunctions } from '../project/vfs';
+import { createEngine } from './engine';
+
+const wasmPath = fileURLToPath(new URL('../../public/rustmatic.wasm', import.meta.url));
+
+describe.skipIf(!existsSync(wasmPath))('rustmatic.wasm', () => {
+  const load = async () => {
+    const streams: string[] = [];
+    const module = await WebAssembly.compile(readFileSync(wasmPath));
+    const engine = await createEngine(module, (s, t) => streams.push(`${s}:${t}`));
+    return { engine, streams };
+  };
+
+  it('keeps variables between runs and reports the workspace', async () => {
+    const { engine } = await load();
+    expect(engine.exec('x = 21;', {}).result.error).toBeNull();
+    const { result } = engine.exec('y = x * 2', {});
+    expect(result.output).toContain('42');
+    expect(result.workspace.map(([n]) => n)).toEqual(expect.arrayContaining(['x', 'y']));
+    engine.reset();
+    expect(engine.exec('x', {}).result.error).toBeTruthy();
+  });
+
+  it('runs every default script', async () => {
+    const { engine } = await load();
+    const files = defaultProject().files;
+    for (const path of Object.keys(files).filter((p) => !files[p].startsWith('function'))) {
+      const { result } = engine.exec(projectFunctions(files, path) + files[path], files);
+      expect(result.error, path).toBeNull();
+    }
+  });
+
+  it('returns figures and syncs written files', async () => {
+    const { engine } = await load();
+    const files = defaultProject().files;
+    const plot = engine.exec(files['plot_sine.m'], files).result;
+    expect(plot.figures.length).toBeGreaterThan(0);
+    expect(plot.figures[0].svg).toContain('<svg');
+    const { result, changes } = engine.exec(files['files_demo.m'], files);
+    expect(result.error).toBeNull();
+    expect(Object.keys(changes.written).sort()).toEqual(['data.csv', 'notes.txt']);
+    expect(changes.written['notes.txt']).toBe('saved 6 values\n');
+  });
+
+  it('transpiles to Rust', async () => {
+    const { engine } = await load();
+    const r = engine.transpile('x = 1 + 2;\ndisp(x)');
+    expect(r.error).toBeNull();
+    expect(r.rust).toContain('fn main');
+  });
+
+  it('uses tmp and captures stderr writes', async () => {
+    const { engine, streams } = await load();
+    const { result } = engine.exec("f = [tempdir() '/t.txt']; fid = fopen(f, 'w'); fprintf(fid, 'hi'); fclose(fid); fprintf(2, 'oops\\n');", {});
+    expect(result.error).toBeNull();
+    expect(streams.join('') + result.output).toContain('oops');
+  });
+});

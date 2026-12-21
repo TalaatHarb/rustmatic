@@ -382,11 +382,27 @@ fn copy_recursive(src: &Path, dst: &Path) -> std::io::Result<()> {
     }
 }
 
+/// WASI has no process ids; std panics there.
+fn process_id() -> u32 {
+    #[cfg(target_os = "wasi")]
+    return 1;
+    #[cfg(not(target_os = "wasi"))]
+    std::process::id()
+}
+
+/// `std::env::temp_dir` panics on WASI, so a conventional `/tmp` is used there.
+fn temp_dir() -> PathBuf {
+    #[cfg(target_os = "wasi")]
+    return PathBuf::from("/tmp");
+    #[cfg(not(target_os = "wasi"))]
+    std::env::temp_dir()
+}
+
 fn random_suffix() -> String {
     use std::sync::atomic::{AtomicU64, Ordering};
     static COUNTER: AtomicU64 = AtomicU64::new(0);
     let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_nanos() as u64);
-    let mut x = nanos ^ ((std::process::id() as u64) << 32) ^ COUNTER.fetch_add(1, Ordering::Relaxed).wrapping_mul(0x9E37_79B9_7F4A_7C15);
+    let mut x = nanos ^ ((process_id() as u64) << 32) ^ COUNTER.fetch_add(1, Ordering::Relaxed).wrapping_mul(0x9E37_79B9_7F4A_7C15);
     const ALNUM: &[u8] = b"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
     (0..6)
         .map(|_| {
@@ -1646,13 +1662,13 @@ impl Interpreter {
                 status3(ok, msg, name)
             }
             "tempdir" => {
-                let t = path_text(&std::env::temp_dir());
+                let t = path_text(&temp_dir());
                 one(str_val(t.trim_end_matches(is_sep).to_string()))
             }
             "tempname" => {
                 let dir = match args.first() {
                     Some(v) if !v.matrix().is_empty() => v.text()?,
-                    _ => path_text(&std::env::temp_dir()),
+                    _ => path_text(&temp_dir()),
                 };
                 let prefix = match args.get(1) {
                     Some(v) => v.text()?,
@@ -1766,7 +1782,7 @@ impl Interpreter {
             "isunix" => one(bool_val(cfg!(unix))),
             "ismac" => one(bool_val(cfg!(target_os = "macos"))),
             "nproc" => one(Value::num(std::thread::available_parallelism().map_or(1, |n| n.get()) as f64)),
-            "getpid" => one(Value::num(std::process::id() as f64)),
+            "getpid" => one(Value::num(process_id() as f64)),
             "version" | "OCTAVE_VERSION" => one(str_val(VERSION)),
             "addpath" | "rmpath" => {
                 let old = self.path_string();

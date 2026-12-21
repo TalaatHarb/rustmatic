@@ -5,6 +5,8 @@ members = [
     "rustmatic-script",
     "rustmatic-editor",
     "rustmatic-examples",
+    "rustmatic-octave-compat",
+    "rustmatic-wasm",
 ]
 
 [workspace.package]
@@ -19,3 +21,11 @@ readme = "README.md"
 [workspace.dependencies]
 rustmatic = { path = "rustmatic", version = "0.0.8" }
 rustmatic-script = { path = "rustmatic-script", version = "0.0.8" }
+
+[profile.wasm]
+inherits = "release"
+lto = true
+codegen-units = 1
+strip = true
+panic = "abort"
+

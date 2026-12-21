@@ -1,0 +1,59 @@
+name: octave-compat
+
+# Compares rustmatic-script with real GNU Octave (rustmatic-octave-compat crate). Kept out of the
+# main CI because installing Octave and running the corpus takes a few minutes.
+on:
+  workflow_dispatch:
+    inputs:
+      filter:
+        description: Only run printed-output cases whose name contains this substring
+        required: false
+        default: ""
+  schedule:
+    - cron: "0 3 * * 1"
+  pull_request:
+    branches: [ master, develop ]
+    paths:
+      - "rustmatic/src/**"
+      - "rustmatic-script/src/**"
+      - "rustmatic-script/tests/parity/**"
+      - "rustmatic-examples/scripts/**"
+      - "rustmatic-octave-compat/**"
+      - ".github/workflows/octave-compat.yml"
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  octave-compat:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+    - uses: actions/checkout@v4
+    - name: Install GNU Octave
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y --no-install-recommends octave
+        octave-cli --version | head -n 1
+    - name: Build
+      run: cargo build -p rustmatic-octave-compat --tests
+    - name: Compare with Octave
+      env:
+        RUSTMATIC_OCTAVE_TESTS: "1"
+        RUSTMATIC_OCTAVE_FILTER: ${{ github.event.inputs.filter }}
+      run: cargo test -p rustmatic-octave-compat -- --nocapture
+    - name: Publish report
+      if: always()
+      run: |
+        if [ -f target/octave-compat/report.md ]; then
+          head -c 900000 target/octave-compat/report.md >> "$GITHUB_STEP_SUMMARY"
+        fi
+    - uses: actions/upload-artifact@v4
+      if: always()
+      with:
+        name: octave-compat-report
+        path: |
+          target/octave-compat/report.md
+          target/octave-compat/octave/octave-stdout.txt
+          target/octave-compat/octave/octave-stderr.txt
+        if-no-files-found: ignore

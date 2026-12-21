@@ -201,3 +201,14 @@ m = zeros(2);
 m(2, :) = [s p];
 disp(m)
 printf('%g\n', sum(m(:)) ^ 2);
+%%%% case feature_masks_norms_least_squares
+M = magic(4);
+M(M > 10) = 0
+disp(M(logical(eye(4)))')
+A = [1 2; 3 4];
+printf('%.4f %g %g %.4f\n', norm(A), norm(A, 1), norm(A, Inf), norm(A, 'fro'));
+printf('%g %g %g\n', norm([1 -2 3], 1), norm([1 -2 3], Inf), norm([1 0 3], 0));
+x = [1 1; 1 2; 1 3] \ [1; 2; 2];
+printf('%.4f\n', x);
+y = [1 2; 2 4; 3 6] \ [1; 2; 3];
+printf('%.4f\n', y);

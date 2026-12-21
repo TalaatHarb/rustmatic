@@ -129,13 +129,17 @@ pub fn div(a: &Matrix, b: &Matrix) -> Result<Matrix> {
     if b.len() == 1 {
         return ediv(a, b);
     }
-    Ok(crate::linalg::solve(&b.t().to_owned(), &a.t().to_owned())?.t().to_owned())
+    Ok(ldiv(&b.t().to_owned(), &a.t().to_owned())?.t().to_owned())
 }
 
-/// `a \ b`: solves `a * x = b`.
+/// `a \ b`: solves `a * x = b`; non-square systems get the minimum-norm least-squares solution.
 pub fn ldiv(a: &Matrix, b: &Matrix) -> Result<Matrix> {
     if a.len() == 1 {
         return ediv(b, a);
+    }
+    if a.nrows() != a.ncols() {
+        use crate::complex::CMatrix;
+        return Ok(crate::decomp::solve(&CMatrix::from_real(a.clone()), &CMatrix::from_real(b.clone()))?.re);
     }
     crate::linalg::solve(a, b)
 }
@@ -294,6 +298,19 @@ mod tests {
         let b = array![[2.0, 0.0], [0.0, 4.0]];
         let x = ldiv(&b, &array![[2.0], [8.0]]).unwrap();
         assert_eq!(x, array![[1.0], [2.0]]);
+    }
+
+    #[test]
+    fn non_square_division_is_least_squares() {
+        let close = |a: &Matrix, b: &Matrix| a.iter().zip(b).all(|(x, y)| (x - y).abs() < 1e-12);
+        let a = array![[1.0, 1.0], [1.0, 2.0], [1.0, 3.0]];
+        assert!(close(&ldiv(&a, &array![[1.0], [2.0], [2.0]]).unwrap(), &array![[2.0 / 3.0], [0.5]]));
+        // Underdetermined and rank-deficient systems give the minimum-norm solution.
+        assert!(close(&ldiv(&array![[1.0, 2.0, 3.0]], &scalar(6.0)).unwrap(), &array![[3.0 / 7.0], [6.0 / 7.0], [9.0 / 7.0]]));
+        let r = array![[1.0, 2.0], [2.0, 4.0], [3.0, 6.0]];
+        assert!(close(&ldiv(&r, &array![[1.0], [2.0], [3.0]]).unwrap(), &array![[0.2], [0.4]]));
+        let c = div(&array![[1.0, 2.0, 3.0], [4.0, 5.0, 6.0]], &array![[1.0, 0.0, 1.0], [0.0, 1.0, 1.0]]).unwrap();
+        assert!(close(&c, &array![[1.0, 2.0], [3.0, 4.0]]));
     }
 
     #[test]

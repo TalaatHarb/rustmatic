@@ -1,7 +1,11 @@
 //! A persistent interpreter running on its own thread, used by interactive front ends (the editor).
 
-use crate::{Interpreter, SharedBuffer, STACK_SIZE};
+use crate::{Interpreter, SharedBuffer};
+#[cfg(not(target_family = "wasm"))]
+use crate::STACK_SIZE;
+#[cfg(not(target_family = "wasm"))]
 use std::sync::mpsc::{self, Receiver, Sender};
+#[cfg(not(target_family = "wasm"))]
 use std::thread::JoinHandle;
 
 /// What one execution produced.
@@ -20,12 +24,29 @@ pub struct Report {
     pub exit_requested: bool,
 }
 
+/// Runs `src` on `it` and collects everything the editor shows about the result.
+fn exec_report(it: &mut Interpreter, buf: &SharedBuffer, src: &str) -> Report {
+    let result = it.run_source(src);
+    let figures = it.save_pending_figure().into_iter().collect();
+    Report {
+        output: buf.take(),
+        error: result.err().map(|e| e.to_string()),
+        workspace: it.workspace(),
+        values: it.workspace_values(),
+        clear_console: std::mem::take(&mut it.clear_requested),
+        figures,
+        exit_requested: it.exit_requested.is_some(),
+    }
+}
+
 /// An interpreter whose variables persist between [`Session::exec`] calls.
+#[cfg(not(target_family = "wasm"))]
 pub struct Session {
     tx: Option<Sender<(String, Sender<Report>)>>,
     worker: Option<JoinHandle<()>>,
 }
 
+#[cfg(not(target_family = "wasm"))]
 impl Session {
     /// Starts a persistent interpreter worker on a dedicated large stack.
     pub fn new() -> Self {
@@ -36,18 +57,7 @@ impl Session {
                 let buf = SharedBuffer::new();
                 let mut it = Interpreter::with_io(Box::new(buf.clone()), Box::new(std::io::empty()));
                 for (src, reply) in rx {
-                    let result = it.run_source(&src);
-                    let figures = it.save_pending_figure().into_iter().collect();
-                    let report = Report {
-                        output: buf.take(),
-                        error: result.err().map(|e| e.to_string()),
-                        workspace: it.workspace(),
-                        values: it.workspace_values(),
-                        clear_console: std::mem::take(&mut it.clear_requested),
-                        figures,
-                        exit_requested: it.exit_requested.is_some(),
-                    };
-                    if reply.send(report).is_err() {
+                    if reply.send(exec_report(&mut it, &buf, &src)).is_err() {
                         break;
                     }
                 }
@@ -67,12 +77,7 @@ impl Session {
     }
 }
 
-impl Default for Session {
-    fn default() -> Self {
-        Self::new()
-    }
-}
-
+#[cfg(not(target_family = "wasm"))]
 impl Drop for Session {
     fn drop(&mut self) {
         self.tx.take();
@@ -82,6 +87,34 @@ impl Drop for Session {
     }
 }
 
+/// An interpreter whose variables persist between [`Session::exec`] calls.
+///
+/// WebAssembly has no threads, so the interpreter runs inline on the caller's stack.
+#[cfg(target_family = "wasm")]
+pub struct Session {
+    state: std::cell::RefCell<(Interpreter, SharedBuffer)>,
+}
+
+#[cfg(target_family = "wasm")]
+impl Session {
+    pub fn new() -> Self {
+        let buf = SharedBuffer::new();
+        let it = Interpreter::with_io(Box::new(buf.clone()), Box::new(std::io::empty()));
+        Session { state: std::cell::RefCell::new((it, buf)) }
+    }
+
+    /// Runs `src` in the session.
+    pub fn exec(&self, src: &str) -> Report {
+        let (it, buf) = &mut *self.state.borrow_mut();
+        exec_report(it, buf, src)
+    }
+}
+
+impl Default for Session {
+    fn default() -> Self {
+        Self::new()
+    }
+}
 #[cfg(test)]
 mod tests {
     use super::*;

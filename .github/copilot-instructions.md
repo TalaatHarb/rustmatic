@@ -29,7 +29,7 @@ There is no dedicated repository lint configuration or lint script. Release buil
 
 ## Architecture
 
-- The workspace has four crates:
+- The workspace has six crates (only `rustmatic` and `rustmatic-script` are published):
   - `rustmatic` is the numeric core. Public values are `ndarray::Array2<f64>` under the
     `Matrix` alias; scalars are 1x1 matrices.
   - `rustmatic-script` contains lexer, parser, AST, tree-walking interpreter, persistent
@@ -41,6 +41,17 @@ There is no dedicated repository lint configuration or lint script. Release buil
     (`arboard` with an OSC 52 fallback and an internal copy), and `input.rs` line inputs. Console scroll offsets count
     wrapped rows from the bottom so new output does not move a scrolled-back view.
   - `rustmatic-examples` discovers and runs bundled `.m` scripts and prints generated Rust.
+  - `rustmatic-wasm` is a `wasm32-wasip1` reactor (`cdylib`) exposing a persistent `Session` via
+    `rm_alloc`/`rm_exec`/`rm_transpile`/`rm_reset`/`rm_result_ptr` with JSON results; build with
+    `--profile wasm` and check with `node rustmatic-wasm/smoke.mjs <wasm>`. Under `target_family =
+    "wasm"`, `Session` and `with_big_stack` run inline (no threads), and APIs that panic on WASI
+    (`std::process::id`, `std::env::temp_dir`) must be avoided or wrapped behind `cfg`.
+  - `rustmatic-octave-compat` is test-only: it compares output with real GNU Octave when
+    `RUSTMATIC_OCTAVE_TESTS=1` (workflow `octave-compat.yml`); `known_mismatches.txt` lists accepted
+    differences.
+- `web/` is a React + Vite + TypeScript browser editor that loads `rustmatic-wasm` in a Web Worker
+  with `@bjorn3/browser_wasi_shim`; run `npm run build:wasm`, `npm run lint`, `npm test` and
+  `npm run build` there.
 - `rustmatic/src/builtin.rs` is the shared name-based numeric builtin dispatcher. Core
   modules separate operations: `ops`, `linalg`, `reduce`, `index`, `fft`, `complex`,
   `format`, `plot`, `decomp`, and `builtin`.
@@ -124,3 +135,6 @@ There is no dedicated repository lint configuration or lint script. Release buil
   and editor binaries for Linux, Windows, and macOS plus the bundled samples archive, and
   publishing `rustmatic` and `rustmatic-script` to crates.io (trusted publishing). The tag
   must match the workspace version; `rustmatic-editor` and `rustmatic-examples` are `publish = false`.
+  The same workflow pushes the web editor image (`web/Dockerfile`, build context = repository
+  root) to `ghcr.io/talaatharb/rustmatic/web`; `deploy/k8s/rustmatic-web.yaml` deploys it to
+  `rustmatic.nextechincubator.com`.

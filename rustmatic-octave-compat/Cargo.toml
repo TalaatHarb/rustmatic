@@ -1,0 +1,19 @@
+[package]
+name = "rustmatic-octave-compat"
+description = "Opt-in integration tests comparing rustmatic-script with GNU Octave (never published)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+
+[features]
+# Runs the mocktave numeric checks through mocktave's Docker backend (`gnuoctave/octave:8.1.0`)
+# instead of an installed `octave-cli`. Pulls bollard/tokio, so it is off by default.
+docker = ["mocktave/docker"]
+
+[dependencies]
+rustmatic-script = { workspace = true }
+
+[dev-dependencies]
+mocktave = { version = "0.1.6", default-features = false, features = ["native"] }

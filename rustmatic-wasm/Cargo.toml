@@ -1,0 +1,14 @@
+[package]
+name = "rustmatic-wasm"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+description = "WASI reactor module exposing a persistent rustmatic-script session to JavaScript"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+rustmatic-script = { workspace = true }

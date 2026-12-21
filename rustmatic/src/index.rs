@@ -12,7 +12,8 @@ pub enum Idx {
 /// Converts index values (1-based, or a logical mask) into an [`Idx`].
 pub fn to_idx(m: &Matrix, is_mask: bool) -> Result<Idx> {
     if is_mask {
-        return Ok(Idx::List(m.iter().enumerate().filter(|(_, v)| **v != 0.0).map(|(i, _)| i).collect()));
+        // Linear indices are column-major, so walk the mask in that order.
+        return Ok(Idx::List(m.t().iter().enumerate().filter(|(_, v)| **v != 0.0).map(|(i, _)| i).collect()));
     }
     let mut out = Vec::with_capacity(m.len());
     for &v in m.t().iter() {
@@ -263,6 +264,16 @@ mod tests {
         assert_eq!(set(&v, &[Arg::Val(&mask)], &scalar(0.0)).unwrap(), row(vec![0.0, 6.0, 0.0]));
         assert_eq!(set(&v, &[Arg::Val(&scalar(2.0))], &Matrix::zeros((0, 0))).unwrap(), row(vec![5.0, 7.0]));
         assert_eq!(end_value(&v, 0, 1), 3.0);
+    }
+
+    #[test]
+    fn matrix_masks_use_column_major_order() {
+        let m = array![[16.0, 2.0], [5.0, 11.0]];
+        let mask = array![[1.0, 1.0], [0.0, 0.0]];
+        assert_eq!(set(&m, &[Arg::Val(&mask)], &scalar(0.0)).unwrap(), array![[0.0, 0.0], [5.0, 11.0]]);
+        let mask = array![[0.0, 1.0], [1.0, 0.0]];
+        assert_eq!(get(&m, &[Arg::Val(&mask)]).unwrap(), crate::col(vec![5.0, 2.0]));
+        assert_eq!(set(&m, &[Arg::Val(&mask)], &row(vec![7.0, 8.0])).unwrap(), array![[16.0, 8.0], [7.0, 11.0]]);
     }
 
     #[test]

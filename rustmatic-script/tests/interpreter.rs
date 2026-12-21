@@ -121,7 +121,7 @@ fn complex_numbers() {
     assert_eq!(run("disp(1i^2); disp(sqrt(-4)); x = (1+2i) * (1-2i)"), "-1\n0 + 2i\nx = 5\n");
     assert_eq!(run("v = zeros(1,2); v(2) = 2i; disp(v); v(2) = 0; disp(isreal(v))"), "   0 + 0i   0 + 2i\n1\n");
     assert_eq!(run("y = fft([1 2 3 4]); disp(y); disp(ifft(y))"), "   10 + 0i   -2 + 2i   -2 + 0i   -2 - 2i\n   1   2   3   4\n");
-    assert!(run_err("max([1i 2])").contains("not supported"));
+    assert_eq!(run("disp(max([1i 2])); [m, k] = min([3i, -2, 1 + 1i]); disp(m); disp(k)"), "2\n1 + 1i\n3\n");
     assert!(run_err("[1+1i 2] ^ 2").contains("scalar"));
 }
 

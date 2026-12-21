@@ -34,9 +34,11 @@ There is no dedicated repository lint configuration or lint script. Release buil
     `Matrix` alias; scalars are 1x1 matrices.
   - `rustmatic-script` contains lexer, parser, AST, tree-walking interpreter, persistent
     interpreter sessions, project loading, and Rust transpilation.
-  - `rustmatic-editor` is a ratatui terminal UI that uses a persistent `Session`: `main.rs`
-    holds the app (panes, keys, mouse, drawing), `tree.rs` the folder file tree, `view.rs`
-    viewport/wrapping helpers, and `buffer.rs` the text buffer. Console scroll offsets count
+  - `rustmatic-editor` is a ratatui terminal UI that uses a persistent `Session`: `app.rs`
+    holds the app state with `app/keys.rs`, `app/draw.rs` and `app/tests.rs`; `tree.rs` is the
+    folder file tree, `view.rs` viewport/wrapping helpers, `buffer.rs` the text buffer with
+    selections, `highlight.rs` the Octave syntax highlighter, `clipboard.rs` the clipboard
+    (`arboard` with an OSC 52 fallback and an internal copy), and `input.rs` line inputs. Console scroll offsets count
     wrapped rows from the bottom so new output does not move a scrolled-back view.
   - `rustmatic-examples` discovers and runs bundled `.m` scripts and prints generated Rust.
 - `rustmatic/src/builtin.rs` is the shared name-based numeric builtin dispatcher. Core
@@ -54,7 +56,16 @@ There is no dedicated repository lint configuration or lint script. Release buil
 - The interpreter has richer types than the core: `interp::Value` may contain a real matrix,
   complex matrix, string, function handle, cell array (`interp_cells.rs`) or struct array.
   String functions that need cells live in `interp_strings.rs`; pp structs, complex `roots`,
-  `sqp` and handle-based iterative solvers live in `interp_numeric_ext.rs`. Complex support is implemented separately and narrows to a real
+  `sqp` and handle-based iterative solvers live in `interp_numeric_ext.rs`. File handles,
+  save/load, file system, search path and dates live in `interp_io.rs` (core helpers in
+  `fileio.rs`); plotting in `interp_plot.rs` over `rustmatic::plot`; set operations with
+  options/cellstr and `polyeig` in `interp_sets.rs`; `eval`, error objects, validation,
+  `rng` and integer conversions in `interp_common.rs` (core helpers in `common_extra.rs`).
+  `Interpreter::call` tries user functions, then `call_common`, `call_io`, `call_plot`,
+  `call_sets`, `call_strings`, `call_numeric_ext`, `call_cells`, `call_functional`, complex
+  handling, `call_builtin` and finally `builtin::call`; each module lists its names in a
+  `*_BUILTINS` constant used by `exist`. Unknown names are looked up lazily as `name.m`
+  in the current directory and the `addpath` search path. Complex support is implemented separately and narrows to a real
   matrix when its imaginary parts are zero.
 - The transpiler emits a standalone Rust program and deliberately has a smaller language
   subset. It does not support complex values, string variables, try/catch, cells, structs,
@@ -96,7 +107,8 @@ There is no dedicated repository lint configuration or lint script. Release buil
   linear algebra, FFT/signals, plotting, formatting/I/O, and complex arithmetic. Preserve
   these surfaces only within the interpreter/transpiler capabilities documented here and in
   `README.md`.
-- The current explicit limitations include no separate integer or logical types, no N-D
+- The current explicit limitations include no separate integer or logical types (`int32(x)`
+  and friends round and saturate but return doubles), no N-D
   arrays, and no multi-row character arrays (such results become column cell arrays of
   strings). Cells and structs exist only in the interpreter. 0/1 matrices act as masks by context. Function handles and
   anonymous functions exist only in the interpreter (`interp_functional.rs`); callback-driven

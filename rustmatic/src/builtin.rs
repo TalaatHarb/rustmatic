@@ -24,6 +24,16 @@ pub fn seed(n: u64) {
     SEED.with(|s| s.set(n.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1));
 }
 
+/// The raw generator state (for saving with `rng` and restoring via [`set_rand_state`]).
+pub fn rand_state() -> u64 {
+    SEED.with(Cell::get)
+}
+
+/// Restores a raw generator state returned by [`rand_state`] (a zero state is replaced by 1).
+pub fn set_rand_state(state: u64) {
+    SEED.with(|s| s.set(state.max(1)));
+}
+
 /// True if `name` is a zero-argument constant such as `pi`.
 pub fn constant(name: &str) -> Option<f64> {
     Some(match name {
@@ -101,6 +111,9 @@ fn coordinate_inputs(name: &str, args: &[Matrix]) -> Result<Vec<Matrix>> {
 
 /// Calls a numeric builtin. Returns `Ok(None)` when `name` is not a known numeric builtin.
 pub fn call(name: &str, args: &[Matrix], nargout: usize) -> Result<Option<Vec<Matrix>>> {
+    if let Some(r) = crate::common_extra::overrides(name, args, nargout)? {
+        return Ok(Some(r));
+    }
     if let Some(f) = ops::unary(name) {
         need(name, args, 1)?;
         return one(args[0].mapv(f));
@@ -121,6 +134,9 @@ pub fn call(name: &str, args: &[Matrix], nargout: usize) -> Result<Option<Vec<Ma
         crate::comp_geometry::dispatch,
         crate::sparse_dense::dispatch,
         crate::programming::dispatch,
+        crate::fileio::dispatch,
+        crate::common_extra::dispatch,
+        crate::roots_extra::dispatch,
     ] {
         if let Some(r) = dispatch(name, args, nargout)? {
             return Ok(Some(r));
@@ -362,25 +378,14 @@ pub fn call(name: &str, args: &[Matrix], nargout: usize) -> Result<Option<Vec<Ma
         }
         "unique" | "union" | "intersect" | "setdiff" | "setxor" | "ismember" => {
             let required = if name == "unique" { 1 } else { 2 };
-            let outputs = if matches!(name, "unique" | "ismember") { 2 } else { 1 };
+            let outputs = if matches!(name, "setdiff" | "ismember") { 2 } else { 3 };
             if args.len() != required || nargout > outputs {
                 return Err(Error::new(format!("Invalid call to {name}")));
             }
-            match name {
-                "unique" if nargout >= 2 => {
-                    let (values, indices) = crate::set_extra::unique_with_indices(&args[0]);
-                    Ok(Some(vec![values, indices]))
-                }
-                "unique" => one(crate::set_extra::unique(&args[0])),
-                "union" => one(crate::set_extra::union(&args[0], &args[1])),
-                "intersect" => one(crate::set_extra::intersect(&args[0], &args[1])),
-                "setdiff" => one(crate::set_extra::setdiff(&args[0], &args[1])),
-                "setxor" => one(crate::set_extra::setxor(&args[0], &args[1])),
-                _ => {
-                    let (values, indices) = crate::set_extra::ismember(&args[0], &args[1]);
-                    Ok(Some(if nargout >= 2 { vec![values, indices] } else { vec![values] }))
-                }
-            }
+            let opts = crate::set_extra::SetOptions::default();
+            let mut out = crate::set_extra::set_op(name, &args[0], args.get(1), &opts)?;
+            out.truncate(nargout.max(1));
+            Ok(Some(out))
         }
         "cumtrapz" => {
             if !(1..=3).contains(&args.len()) || nargout > 1 {

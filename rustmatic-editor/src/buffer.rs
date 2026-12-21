@@ -5,11 +5,13 @@ pub struct Buffer {
     pub lines: Vec<String>,
     pub row: usize,
     pub col: usize,
+    /// The other end of the selection (row, col); the cursor is the moving end.
+    pub anchor: Option<(usize, usize)>,
 }
 
 impl Default for Buffer {
     fn default() -> Self {
-        Buffer { lines: vec![String::new()], row: 0, col: 0 }
+        Buffer { lines: vec![String::new()], row: 0, col: 0, anchor: None }
     }
 }
 
@@ -23,7 +25,7 @@ impl Buffer {
         if lines.is_empty() {
             lines.push(String::new());
         }
-        Buffer { lines, row: 0, col: 0 }
+        Buffer { lines, row: 0, col: 0, anchor: None }
     }
 
     pub fn text(&self) -> String {
@@ -42,11 +44,86 @@ impl Buffer {
         self.col += 1;
     }
 
-    #[cfg(test)]
-    pub fn insert_str(&mut self, s: &str) {
-        for c in s.chars() {
-            if c == '\n' { self.newline(); } else { self.insert_char(c); }
+    /// Inserts `s` (which may span several lines) at the cursor, leaving the cursor after it.
+    pub fn insert_text(&mut self, s: &str) {
+        let s = s.replace("\r\n", "\n").replace('\r', "\n");
+        let at = byte_at(&self.lines[self.row], self.col);
+        let tail = self.lines[self.row].split_off(at);
+        let mut pieces = s.split('\n');
+        self.lines[self.row].push_str(pieces.next().unwrap_or(""));
+        for piece in pieces {
+            self.row += 1;
+            self.lines.insert(self.row, piece.to_string());
         }
+        self.col = self.len(self.row);
+        self.lines[self.row].push_str(&tail);
+        self.anchor = None;
+    }
+
+    /// Clamps a position to the text.
+    fn clamp(&self, (row, col): (usize, usize)) -> (usize, usize) {
+        let row = row.min(self.lines.len() - 1);
+        (row, col.min(self.len(row)))
+    }
+
+    /// The selected range as ordered (start, end) positions, or None when nothing is selected.
+    pub fn selection(&self) -> Option<((usize, usize), (usize, usize))> {
+        let a = self.clamp(self.anchor?);
+        let b = self.clamp((self.row, self.col));
+        (a != b).then(|| if a < b { (a, b) } else { (b, a) })
+    }
+
+    /// The text between two ordered positions, lines joined with newlines.
+    pub fn text_range(&self, start: (usize, usize), end: (usize, usize)) -> String {
+        let (start, end) = (self.clamp(start), self.clamp(end));
+        let mut out = String::new();
+        for r in start.0..=end.0 {
+            let line = &self.lines[r];
+            let from = if r == start.0 { byte_at(line, start.1) } else { 0 };
+            let to = if r == end.0 { byte_at(line, end.1) } else { line.len() };
+            out.push_str(&line[from..to.max(from)]);
+            if r < end.0 {
+                out.push('\n');
+            }
+        }
+        out
+    }
+
+    pub fn selected_text(&self) -> Option<String> {
+        self.selection().map(|(a, b)| self.text_range(a, b))
+    }
+
+    /// Removes the text between two ordered positions and puts the cursor at the start.
+    pub fn delete_range(&mut self, start: (usize, usize), end: (usize, usize)) -> String {
+        let (start, end) = (self.clamp(start), self.clamp(end));
+        let removed = self.text_range(start, end);
+        let tail = self.lines[end.0][byte_at(&self.lines[end.0], end.1)..].to_string();
+        let head = byte_at(&self.lines[start.0], start.1);
+        self.lines[start.0].truncate(head);
+        self.lines[start.0].push_str(&tail);
+        self.lines.drain(start.0 + 1..=end.0);
+        (self.row, self.col) = start;
+        self.anchor = None;
+        removed
+    }
+
+    /// Deletes the selection, if any; returns whether something was deleted.
+    pub fn delete_selection(&mut self) -> bool {
+        match self.selection() {
+            Some((a, b)) => {
+                self.delete_range(a, b);
+                true
+            }
+            None => {
+                self.anchor = None;
+                false
+            }
+        }
+    }
+
+    pub fn select_all(&mut self) {
+        self.anchor = Some((0, 0));
+        self.goto(usize::MAX, usize::MAX);
     }
 
     pub fn newline(&mut self) {
@@ -140,7 +217,7 @@ mod tests {
     #[test]
     fn typing_and_newlines() {
         let mut b = Buffer::default();
-        b.insert_str("ab\ncd");
+        b.insert_text("ab\ncd");
         assert_eq!(b.lines, vec!["ab", "cd"]);
         b.up();
         b.end();
@@ -163,7 +240,7 @@ mod tests {
     #[test]
     fn unicode_cursor_is_character_based() {
         let mut b = Buffer::default();
-        b.insert_str("héllo");
+        b.insert_text("héllo");
         b.left();
         b.left();
         b.backspace();
@@ -194,5 +271,42 @@ mod tests {
         assert_eq!(b.row, 0);
         b.goto(9, 9);
         assert_eq!((b.row, b.col), (3, 1));
+    }
+
+    #[test]
+    fn selection_text_is_ordered_and_multiline() {
+        let mut b = Buffer::from_text("héllo\nworld\nxyz");
+        b.goto(2, 1);
+        b.anchor = Some((0, 1));
+        assert_eq!(b.selection(), Some(((0, 1), (2, 1))));
+        assert_eq!(b.selected_text().unwrap(), "éllo\nworld\nx");
+        b.anchor = Some((2, 1));
+        assert_eq!(b.selection(), None);
+        b.select_all();
+        assert_eq!(b.selected_text().unwrap(), "héllo\nworld\nxyz");
+    }
+
+    #[test]
+    fn delete_range_joins_lines() {
+        let mut b = Buffer::from_text("abc\ndef\nghi");
+        assert_eq!(b.delete_range((0, 1), (2, 2)), "bc\ndef\ngh");
+        assert_eq!(b.lines, vec!["ai"]);
+        assert_eq!((b.row, b.col), (0, 1));
+        b.goto(0, 2);
+        b.anchor = Some((0, 0));
+        assert!(b.delete_selection());
+        assert_eq!(b.lines, vec![""]);
+        assert!(!b.delete_selection());
+    }
+
+    #[test]
+    fn insert_multiline_text_at_cursor() {
+        let mut b = Buffer::from_text("start end");
+        b.goto(0, 6);
+        b.insert_text("one\r\ntwo\nthree ");
+        assert_eq!(b.lines, vec!["start one", "two", "three end"]);
+        assert_eq!((b.row, b.col), (2, 6));
+        b.insert_text("!");
+        assert_eq!(b.lines[2], "three !end");
     }
 }

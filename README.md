@@ -38,7 +38,10 @@ persistent interpreter session.
 | **Tab** / **Shift-Tab** | Cycle focus: file tree, editor, command line, workspace |
 | **PageUp/PageDown**, **Ctrl-Home/Ctrl-End** | Page / jump in the focused pane; in the command line they scroll the output (also **Shift-Up/Down**), and **Ctrl-End** resumes following new output |
 | **Up/Down** | History in the command line; selection in the file tree (**Enter**/**Right** opens, **Left** collapses, **r** refreshes) |
-| Mouse | Wheel scrolls the pane under the pointer, click focuses / opens / places the cursor; **F12** toggles mouse capture so the terminal can select text |
+| **Shift-arrows/Home/End/PgUp/PgDn**, **Ctrl-A** | Select text in the editor (typing, **Backspace** and **Delete** replace the selection, **Esc** clears it) |
+| **Ctrl-C** / **Ctrl-Shift-C**, **Ctrl-X**, **Ctrl-V** | Copy the editor or command-window selection, cut (editor), paste into the editor or command line; copies go to the system clipboard, or via OSC 52 over SSH |
+| **Ctrl-Y** | Copy the output of the last command |
+| Mouse | Wheel scrolls the pane under the pointer, click focuses / opens / places the cursor; drag selects text in the editor (**Shift**-click extends) and in the command window, where releasing the button copies the selection; **F12** toggles mouse capture so the terminal can select text |
 | **Ctrl-Q** | Quit |
 
 ## Use release binaries
@@ -110,7 +113,7 @@ The examples runner redirects figures to `target/examples-output`.
 |---|---|
 | `rustmatic` | Core operations. Everything is a `Matrix` (`ndarray::Array2<f64>`; scalars are 1x1). Modules: `ops` (broadcast arithmetic, comparison, logic, elementwise math/trig), `linalg` (det, inv, solve, norm, dot, cross), `reduce` (sum, mean, sort, find, reshape, ...), `index` (1-based indexing with auto-grow/delete), `format` (Octave-style display, `sprintf`), `plot` (figure state, SVG output), `builtin` (`call(name, args, nargout)` dispatch by name). |
 | `rustmatic-script` | Octave/MATLAB-like language: `lexer` -> `parser` -> `interp` (tree-walking interpreter) and `transpile` (emits a standalone Rust program that calls the core). `Session` keeps an interpreter alive for interactive front ends. CLI: `rustmatic-script run <file>` / `transpile <file> [out]`. |
-| `rustmatic-editor` | ratatui TUI similar to the Octave UI: file tree, script editor, command window, workspace pane. F5/Ctrl-R run, Ctrl-S save, Ctrl-O/Ctrl-K open file/folder, Ctrl-B toggle tree, Tab cycle focus, mouse wheel scrolling, Ctrl-Q quit. The command window is a REPL (persistent variables, Up/Down history, cursor editing, `who`/`whos`/`exist`/`clear`/`clc`) and the workspace pane shows size, class and a value preview. `cargo run -p rustmatic-editor -- [file.m|folder]` |
+| `rustmatic-editor` | ratatui TUI similar to the Octave UI: file tree, syntax-highlighted script editor, command window, workspace pane. F5/Ctrl-R run, Ctrl-S save, Ctrl-O/Ctrl-K open file/folder, Ctrl-B toggle tree, Tab cycle focus, mouse wheel scrolling, mouse/Shift-arrow selection with Ctrl-C/Ctrl-X/Ctrl-V clipboard support (drag in the command window copies output, Ctrl-Y copies the last command's output), Ctrl-Q quit. The command window is a REPL (persistent variables, Up/Down history, cursor editing, `who`/`whos`/`exist`/`clear`/`clc`) and the workspace pane shows size, class and a value preview. `cargo run -p rustmatic-editor -- [file.m|folder]` |
 | `rustmatic-examples` | Sample scripts (single files and multi-file projects in `scripts/<name>/main.m` plus sibling function files). `cargo run -p rustmatic-examples -- list \| run <name> \| transpile <name>`. Figures go to `target/examples-output`. |
 
 Rules of thumb:

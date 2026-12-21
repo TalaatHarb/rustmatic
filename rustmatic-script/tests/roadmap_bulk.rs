@@ -126,10 +126,6 @@ disp(abs(corr([1; 2; 3], [3; 2; 1]) + 1) < 1e-12);
 #[test]
 fn rejects_unsupported_set_and_statistical_calls() {
     for src in [
-        "unique([1 2], 'stable')",
-        "[a, b, c] = unique([1 2])",
-        "[a, b] = union([1 2], [2 3])",
-        "ismember('a', 'abc')",
         "cumtrapz([1 2], 3)",
         "cumtrapz([1 2], [1 2 3])",
         "cov([1 2], [2 3], 2)",

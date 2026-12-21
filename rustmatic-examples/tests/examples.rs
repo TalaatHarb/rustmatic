@@ -50,10 +50,13 @@ fn every_example_runs_and_produces_expected_output() {
             "decompositions" => assert!(out.contains("eigenvalues: 1.855 3.476 6.669") && !out.contains(": 0\n")),
             "interactive" => assert!(out.contains("5 squared is 25")),
             "strings" => assert!(out.contains("names match") && out.contains("custom failure: 42")),
+            "plot_gallery" => assert!(out.contains("tallest histogram bin: 5 values near 3.50") && out.contains("surface peak: 1.000")),
             _ => {}
         }
     }
     assert!(tmp.join("sine_cosine.svg").is_file() && tmp.join("projectile.svg").is_file());
+    let gallery = std::fs::read_to_string(tmp.join("plot_gallery.svg")).unwrap();
+    assert!(gallery.contains(">rustmatic plot gallery</text>") && gallery.contains("<polygon"), "gallery panels render");
     let spectrum = std::fs::read_to_string(tmp.join("fft_spectrum.svg")).unwrap();
     assert_eq!(spectrum.matches("<polyline").count(), 2, "one series per subplot panel");
 }

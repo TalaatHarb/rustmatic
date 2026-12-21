@@ -40,6 +40,11 @@ fn real_only_builtins_reject_non_numeric_arguments() {
     for (name, arguments) in calls {
         for args in arguments {
             for (value, kind) in [("'same'", "string"), ("1+2i", "complex")] {
+                // Set operations accept char arguments (Octave char sets).
+                let char_sets = ["unique", "union", "intersect", "setdiff", "setxor", "ismember"];
+                if kind == "string" && char_sets.contains(&name) {
+                    continue;
+                }
                 let src = format!(
                     "v = {value}; result = {name}({});",
                     args.replace("VALUE", "v")

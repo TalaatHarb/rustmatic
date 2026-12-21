@@ -371,7 +371,7 @@ impl Interpreter {
     fn optimizer(&mut self, name: &str, args: &[Value], nargout: usize) -> RResult<Vec<Value>> {
         let bad = || ScriptError::runtime(format!("Invalid call to {name}"));
         let needed = if name == "fminbnd" { 3 } else { 2 };
-        if args.len() < needed || nargout > 3 {
+        if args.len() < needed || nargout > 4 {
             return Err(bad());
         }
         if args.len() > needed + 1 {
@@ -380,33 +380,75 @@ impl Interpreter {
         let h = self.handle_arg(&args[0], name)?;
         let opts = optim_options(args.get(needed), name)?;
         let fname = name.to_string();
-        let (x, fval, flag) = match name {
+        let count = |v: usize| Value::num(v as f64);
+        let field = |k: &str, v: Value| (k.to_string(), v);
+        let (x, fval, flag, output) = match name {
             "fzero" => {
                 let x0 = column_major(&real_arg(&args[1], name)?);
-                let f = |x: f64| real_scalar(self.call_handle1(&h, vec![Value::num(x)]).map_err(to_core)?, &fname);
+                let mut evals: Vec<(f64, f64)> = Vec::new();
+                let f = |x: f64| {
+                    let y = real_scalar(self.call_handle1(&h, vec![Value::num(x)]).map_err(to_core)?, &fname)?;
+                    evals.push((x, y));
+                    Ok(y)
+                };
                 let r = optimize::fzero(f, &x0, &opts)?;
-                (Value::num(r.x), Value::num(r.fval), r.exitflag)
+                let (bx, by) = fzero_bracket(r.x, r.fval, &evals);
+                let output = vec![
+                    field("iterations", count(r.iterations)),
+                    field("funcCount", count(r.func_count)),
+                    field("algorithm", Value::Str("bisection, interpolation".into())),
+                    field("bracketx", Value::Num(rustmatic::row(bx.to_vec()))),
+                    field("brackety", Value::Num(rustmatic::row(by.to_vec()))),
+                ];
+                (Value::num(r.x), Value::num(r.fval), r.exitflag, output)
             }
             "fminbnd" => {
                 let (a, b) = (scalar_arg(&args[1], name, "A")?, scalar_arg(&args[2], name, "B")?);
                 let f = |x: f64| real_scalar(self.call_handle1(&h, vec![Value::num(x)]).map_err(to_core)?, &fname);
                 let r = optimize::fminbnd(f, a, b, &opts)?;
-                (Value::num(r.x), Value::num(r.fval), r.exitflag)
+                let output = vec![
+                    field("iterations", count(r.iterations)),
+                    field("funcCount", count(r.func_count)),
+                    field("algorithm", Value::Str("golden section search, parabolic interpolation".into())),
+                ];
+                (Value::num(r.x), Value::num(r.fval), r.exitflag, output)
             }
             "fminsearch" | "fminunc" => {
                 let x0 = real_arg(&args[1], name)?;
                 let f = |x: &Matrix| real_scalar(self.call_handle1(&h, vec![Value::Num(x.clone())]).map_err(to_core)?, &fname);
                 let r = if name == "fminsearch" { optimize::fminsearch(f, &x0, &opts)? } else { optimize::fminunc(f, &x0, &opts)? };
-                (Value::Num(r.x), Value::num(r.fval), r.exitflag)
+                let output = if name == "fminsearch" {
+                    vec![
+                        field("iterations", count(r.iterations)),
+                        field("funcCount", count(r.func_count)),
+                        field("algorithm", Value::Str("Nelder-Mead simplex direct search".into())),
+                    ]
+                } else {
+                    vec![
+                        field("iterations", count(r.iterations)),
+                        field("successful", count(r.iterations)),
+                        field("funcCount", count(r.func_count)),
+                    ]
+                };
+                (Value::Num(r.x), Value::num(r.fval), r.exitflag, output)
             }
             _ => {
                 let x0 = real_arg(&args[1], name)?;
                 let f = |x: &Matrix| real_matrix(self.call_handle1(&h, vec![Value::Num(x.clone())]).map_err(to_core)?, &fname);
                 let r = optimize::fsolve(f, &x0, &opts)?;
-                (Value::Num(r.x), Value::Num(r.fval), r.exitflag)
+                let output = vec![
+                    field("iterations", count(r.iterations)),
+                    field("successful", count(r.iterations)),
+                    field("funcCount", count(r.func_count)),
+                ];
+                (Value::Num(r.x), Value::Num(r.fval), r.exitflag, output)
             }
         };
-        Ok(vec![x, fval, Value::num(flag as f64)])
+        let mut out = vec![x, fval, Value::num(flag as f64)];
+        if nargout > 3 {
+            out.push(Value::Struct(StructArray::from_fields(output)));
+        }
+        Ok(out)
     }
 
     fn quadrature(&mut self, name: &str, args: &[Value], nargout: usize) -> RResult<Vec<Value>> {
@@ -590,5 +632,22 @@ fn scalar_option(v: &Value, name: &str, key: &str) -> RResult<f64> {
     match v {
         Value::Num(m) if m.len() == 1 => Ok(m[[0, 0]]),
         _ => Err(ScriptError::runtime(format!("{name}: option {key} must be a real scalar"))),
+    }
+}
+
+/// The final `fzero` bracket `[a b]` with function values `[fa fb]`: the root itself when it
+/// is exact, otherwise the root and the nearest evaluated point with the opposite sign.
+fn fzero_bracket(x: f64, fx: f64, evals: &[(f64, f64)]) -> ([f64; 2], [f64; 2]) {
+    if fx == 0.0 {
+        return ([x, x], [fx, fx]);
+    }
+    let other = evals
+        .iter()
+        .filter(|(_, y)| y.signum() != fx.signum() && !y.is_nan())
+        .min_by(|p, q| (p.0 - x).abs().partial_cmp(&(q.0 - x).abs()).unwrap_or(std::cmp::Ordering::Equal));
+    match other {
+        Some(&(o, fo)) if o < x => ([o, x], [fo, fx]),
+        Some(&(o, fo)) => ([x, o], [fx, fo]),
+        None => ([f64::NAN; 2], [f64::NAN; 2]),
     }
 }

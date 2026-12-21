@@ -68,12 +68,22 @@ pub fn sanitize(s: &str) -> String {
     out
 }
 
-/// Splits each line into chunks of at most `width` characters (an empty line stays one row).
-pub fn wrap(lines: &[String], width: usize) -> Vec<&str> {
+/// Wraps each line into rows of at most `width` characters, returning one
+/// `(line index, first char, char count)` triple per row (an empty line stays one row).
+pub fn wrap_segments(lines: &[String], width: usize) -> Vec<(usize, usize, usize)> {
     let width = width.max(1);
     let mut rows = vec![];
-    for line in lines {
-        rows.extend(chunks(line, width));
+    for (i, line) in lines.iter().enumerate() {
+        let n = line.chars().count();
+        if n == 0 {
+            rows.push((i, 0, 0));
+        }
+        let mut start = 0;
+        while start < n {
+            let len = width.min(n - start);
+            rows.push((i, start, len));
+            start += len;
+        }
     }
     rows
 }
@@ -81,22 +91,6 @@ pub fn wrap(lines: &[String], width: usize) -> Vec<&str> {
 /// Number of rows `line` occupies when wrapped to `width` columns.
 pub fn wrapped_rows(line: &str, width: usize) -> usize {
     line.chars().count().div_ceil(width.max(1)).max(1)
-}
-
-fn chunks(line: &str, width: usize) -> Vec<&str> {
-    if line.is_empty() {
-        return vec![""];
-    }
-    let mut out = vec![];
-    let mut start = 0;
-    for (n, (i, _)) in line.char_indices().enumerate() {
-        if n > 0 && n % width == 0 {
-            out.push(&line[start..i]);
-            start = i;
-        }
-    }
-    out.push(&line[start..]);
-    out
 }
 
 /// The characters of `s` in columns `left..left + width`.
@@ -143,7 +137,7 @@ mod tests {
     #[test]
     fn wrapping_counts_rows() {
         let lines = vec!["abcdefg".to_string(), String::new(), "hé".to_string()];
-        assert_eq!(wrap(&lines, 3), vec!["abc", "def", "g", "", "hé"]);
+        assert_eq!(wrap_segments(&lines, 3), vec![(0, 0, 3), (0, 3, 3), (0, 6, 1), (1, 0, 0), (2, 0, 2)]);
         assert_eq!(wrapped_rows("abcdefg", 3), 3);
         assert_eq!(wrapped_rows("", 3), 1);
         assert_eq!(slice_cols("hello", 1, 3), "ell");

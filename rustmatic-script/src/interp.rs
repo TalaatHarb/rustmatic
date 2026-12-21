@@ -20,6 +20,14 @@ mod cells;
 mod strings;
 #[path = "interp_numeric_ext.rs"]
 mod numeric_ext;
+#[path = "interp_io.rs"]
+mod io_ext;
+#[path = "interp_plot.rs"]
+mod plot_ext;
+#[path = "interp_sets.rs"]
+mod sets;
+#[path = "interp_common.rs"]
+mod common;
 pub use cells::{CellArray, StructArray};
 
 /// Builtins implemented in this crate rather than in the core `rustmatic::builtin`.
@@ -176,6 +184,8 @@ pub struct Interpreter {
     pub exit_requested: Option<i32>,
     /// Set by `clc`; front ends reset it after clearing their console.
     pub clear_requested: bool,
+    /// Open files, search path and environment overrides (see `interp_io.rs`).
+    io: io_ext::IoState,
 }
 
 impl Interpreter {
@@ -195,6 +205,7 @@ impl Interpreter {
             figure_count: 0,
             exit_requested: None,
             clear_requested: false,
+            io: io_ext::IoState::default(),
         }
     }
 
@@ -260,9 +271,9 @@ impl Interpreter {
 
     fn exist_code(&self, name: &str) -> f64 {
         if self.lookup(name).is_some() { 1.0 }
-        else if self.functions.contains_key(name) { 103.0 }
-        else if INTERP_BUILTINS.contains(&name) || functional::FUNCTIONAL_BUILTINS.contains(&name) || strings::STRING_BUILTINS.contains(&name) || numeric_ext::NUMERIC_EXT_BUILTINS.contains(&name) || cells::CELL_BUILTINS.contains(&name) || !matches!(builtin::call(name, &[], 0), Ok(None)) { 5.0 }
-        else { 0.0 }
+        else if self.functions.contains_key(name) { if self.function_from_file(name) { 2.0 } else { 103.0 } }
+        else if INTERP_BUILTINS.contains(&name) || functional::FUNCTIONAL_BUILTINS.contains(&name) || strings::STRING_BUILTINS.contains(&name) || numeric_ext::NUMERIC_EXT_BUILTINS.contains(&name) || cells::CELL_BUILTINS.contains(&name) || io_ext::IO_BUILTINS.contains(&name) || plot_ext::PLOT_BUILTINS.contains(&name) || sets::SETS_BUILTINS.contains(&name) || common::COMMON_BUILTINS.contains(&name) || !matches!(builtin::call(name, &[], 0), Ok(None)) { 5.0 }
+        else { self.exist_file(name) }
     }
 
     /// Parses and executes source text in the current interpreter state.
@@ -429,7 +440,7 @@ impl Interpreter {
             Stmt::Try { body, var, handler } => match self.exec_block(body) {
                 Ok(flow) => return Ok(flow),
                 Err(e) => {
-                    if let Some(v) = var { self.vars().insert(v.clone(), Value::Str(e.message)); }
+                    self.bind_caught_error(var.as_deref(), &e);
                     return self.exec_block(handler);
                 }
             },
@@ -456,9 +467,10 @@ impl Interpreter {
     fn command(&mut self, name: &str, args: &[String]) -> RResult<()> {
         let arg = args.first().map(String::as_str).unwrap_or("");
         match name {
-            "hold" => plot::hold(arg != "off"),
-            "grid" => plot::grid(arg != "off"),
-            "close" => plot::reset(),
+            "hold" | "grid" | "axis" | "close" => {
+                let vals: Vec<Value> = args.iter().map(|a| Value::Str(a.clone())).collect();
+                self.call(name, vals, 0)?;
+            }
             "clear" | "clearvars" => self.clear_vars(args),
             "clc" => self.clear_requested = true,
             "who" => { let t = self.who_text(false); self.write(&t)?; }
@@ -472,6 +484,10 @@ impl Interpreter {
                     let text = self.type_text(a)?;
                     self.write(&text)?;
                 }
+            }
+            n if io_ext::IO_COMMANDS.contains(&n) => {
+                let vals: Vec<Value> = args.iter().map(|a| Value::Str(a.clone())).collect();
+                self.call(n, vals, 0)?;
             }
             _ => {}
         }
@@ -488,7 +504,7 @@ impl Interpreter {
             let src = self.func_src.get(name).cloned().unwrap_or_else(|| format!("function {}", f.name));
             return Ok(format!("{name} is the command-line function:\n\n{src}\n\n"));
         }
-        if INTERP_BUILTINS.contains(&name) || functional::FUNCTIONAL_BUILTINS.contains(&name) || strings::STRING_BUILTINS.contains(&name) || numeric_ext::NUMERIC_EXT_BUILTINS.contains(&name) || cells::CELL_BUILTINS.contains(&name) || !matches!(builtin::call(name, &[], 0), Ok(None)) {
+        if INTERP_BUILTINS.contains(&name) || functional::FUNCTIONAL_BUILTINS.contains(&name) || strings::STRING_BUILTINS.contains(&name) || numeric_ext::NUMERIC_EXT_BUILTINS.contains(&name) || cells::CELL_BUILTINS.contains(&name) || io_ext::IO_BUILTINS.contains(&name) || plot_ext::PLOT_BUILTINS.contains(&name) || sets::SETS_BUILTINS.contains(&name) || common::COMMON_BUILTINS.contains(&name) || !matches!(builtin::call(name, &[], 0), Ok(None)) {
             return Ok(format!("{name} is a built-in function\n"));
         }
         Err(ScriptError::runtime(format!("type: '{name}' undefined")))
@@ -578,6 +594,7 @@ impl Interpreter {
                         return Ok(vec![self.index_value(&v, args)?]);
                     }
                     let vals = self.eval_args(args)?;
+                    self.note_call_args(name, args);
                     return self.call(name, vals, nargout);
                 }
                 let v = self.eval(base)?;
@@ -1037,6 +1054,10 @@ fn num2str_real(m: &Matrix, extra: Option<&Value>) -> RResult<String> {
             }
         }
     };
+    if m.len() > 1 && !matches!(extra, Some(Value::Str(_))) {
+        let prec = match extra { Some(Value::Num(p)) => p.iter().next().map(|&p| p.max(1.0) as usize), _ => None };
+        return Ok(common::num2str_matrix(m, prec));
+    }
     let rows: Vec<String> = m.rows().into_iter().map(|r| r.iter().map(|&x| one(x)).collect::<Vec<_>>().join("  ")).collect();
     Ok(rows.join("\n"))
 }
@@ -1058,6 +1079,18 @@ impl Interpreter {
     fn call(&mut self, name: &str, args: Vec<Value>, nargout: usize) -> RResult<Vec<Value>> {
         if let Some(f) = self.functions.get(name).cloned() {
             return self.call_user(&f, args, nargout);
+        }
+        if let Some(r) = self.call_common(name, &args, nargout)? {
+            return Ok(r);
+        }
+        if let Some(r) = self.call_io(name, &args, nargout)? {
+            return Ok(r);
+        }
+        if let Some(r) = self.call_plot(name, &args, nargout)? {
+            return Ok(r);
+        }
+        if let Some(r) = self.call_sets(name, &args, nargout)? {
+            return Ok(r);
         }
         if let Some(r) = self.call_strings(name, &args, nargout)? {
             return Ok(r);
@@ -1098,7 +1131,10 @@ impl Interpreter {
         let mats: Vec<Matrix> = args.iter().map(Value::matrix).collect();
         match builtin::call(name, &mats, nargout)? {
             Some(vals) => Ok(vals.into_iter().map(Value::Num).collect()),
-            None => Err(ScriptError::runtime(format!("'{name}' undefined"))),
+            None => match self.call_from_path(name, args, nargout)? {
+                Some(r) => Ok(r),
+                None => Err(ScriptError::runtime(format!("'{name}' undefined"))),
+            },
         }
     }
 
@@ -1217,7 +1253,9 @@ impl Interpreter {
         vars.insert("nargin".into(), Value::num(nargin as f64));
         vars.insert("nargout".into(), Value::num(nargout as f64));
         self.frames.push(Frame { vars });
+        common::enter_function(&f.name);
         let res = self.exec_block(&f.body);
+        common::leave_function();
         let frame = self.frames.pop().unwrap();
         res?;
         let fixed_outs = if variadic_out { f.outputs.len() - 1 } else { f.outputs.len() };

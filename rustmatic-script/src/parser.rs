@@ -6,6 +6,11 @@ use crate::lexer::{Tok, Token, tokenize};
 
 const COMMANDS: [&str; 14] = ["hold", "close", "clear", "clc", "format", "more", "pkg", "grid", "axis", "type", "who", "whos", "exist", "clearvars"];
 
+/// File-system commands whose command-syntax arguments are raw words such as `data.txt`,
+/// `-ascii` or `..` (`save data.txt x -ascii`, `cd ..`).
+const WORD_COMMANDS: [&str; 15] =
+    ["save", "load", "cd", "mkdir", "rmdir", "delete", "addpath", "rmpath", "ls", "dir", "copyfile", "movefile", "unlink", "run", "source"];
+
 /// Parses source text into the shared [`ast`] representation used by the interpreter and
 /// transpiler, returning a source-positioned [`ScriptError`] on syntax failure.
 pub fn parse(src: &str) -> Result<Vec<Stmt>, ScriptError> {
@@ -110,6 +115,41 @@ impl Parser {
         }
     }
 
+    /// Whether the word after a [`WORD_COMMANDS`] name starts command syntax: it is on the
+    /// same line, separated by whitespace, and is not an assignment or call (`save = 1`, `dir (x)`).
+    fn word_command_follows(&self) -> bool {
+        let Some(next) = self.toks.get(self.pos + 1) else { return false };
+        if !next.space_before {
+            return false;
+        }
+        match &next.tok {
+            Tok::Ident(_) | Tok::Str(_) | Tok::Num(_) => !matches!(self.peek_at(2), Tok::Op("=")),
+            Tok::Op(op) => !matches!(*op, "=" | "(" | "[" | "{") && self.toks.get(self.pos + 2).is_some_and(|t| !t.space_before && !matches!(t.tok, Tok::Newline | Tok::Semi | Tok::Comma | Tok::Eof)),
+            _ => false,
+        }
+    }
+
+    /// Collects whitespace-separated raw words up to the statement terminator.
+    fn command_words(&mut self) -> PResult<Vec<String>> {
+        let mut args: Vec<String> = vec![];
+        loop {
+            let t = &self.toks[self.pos];
+            let text = match &t.tok {
+                Tok::Ident(s) | Tok::Str(s) => s.clone(),
+                Tok::Num(n) => format!("{n}"),
+                Tok::Op(o) => o.to_string(),
+                _ => break,
+            };
+            match args.last_mut() {
+                Some(last) if !t.space_before => last.push_str(&text),
+                _ => args.push(text),
+            }
+            self.next();
+        }
+        self.terminator()?;
+        Ok(args)
+    }
+
     fn statement(&mut self) -> PResult<Stmt> {
         if let Tok::Ident(name) = self.peek().clone() {
             match name.as_str() {
@@ -143,6 +183,10 @@ impl Parser {
                     while let Tok::Ident(a) = self.peek().clone() { args.push(a); self.next(); }
                     self.terminator()?;
                     return Ok(Stmt::Command { name, args });
+                }
+                n if WORD_COMMANDS.contains(&n) && self.word_command_follows() => {
+                    self.next();
+                    return Ok(Stmt::Command { name, args: self.command_words()? });
                 }
                 _ => {}
             }

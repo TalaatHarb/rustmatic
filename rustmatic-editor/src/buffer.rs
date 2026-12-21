@@ -119,6 +119,18 @@ impl Buffer {
     pub fn end(&mut self) {
         self.col = self.len(self.row);
     }
+
+    /// Moves the cursor `delta` rows (clamped), keeping the column where possible.
+    pub fn move_rows(&mut self, delta: isize) {
+        self.row = self.row.saturating_add_signed(delta).min(self.lines.len() - 1);
+        self.col = self.col.min(self.len(self.row));
+    }
+
+    /// Places the cursor at `row`/`col`, clamped to the text.
+    pub fn goto(&mut self, row: usize, col: usize) {
+        self.row = row.min(self.lines.len() - 1);
+        self.col = col.min(self.len(self.row));
+    }
 }
 
 #[cfg(test)]
@@ -168,5 +180,19 @@ mod tests {
         assert_eq!((b.row, b.col), (1, 1));
         assert_eq!(Buffer::from_text("").lines.len(), 1);
         assert_eq!(Buffer::from_text("a\nb").text(), "a\nb\n");
+    }
+
+    #[test]
+    fn paging_and_goto_clamp() {
+        let mut b = Buffer::from_text("abc\nd\nefgh\ni");
+        b.end();
+        b.move_rows(2);
+        assert_eq!((b.row, b.col), (2, 3));
+        b.move_rows(10);
+        assert_eq!((b.row, b.col), (3, 1));
+        b.move_rows(-10);
+        assert_eq!(b.row, 0);
+        b.goto(9, 9);
+        assert_eq!((b.row, b.col), (3, 1));
     }
 }

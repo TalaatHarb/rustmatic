@@ -114,6 +114,13 @@ pub fn call(name: &str, args: &[Matrix], nargout: usize) -> Result<Option<Vec<Ma
         crate::elementwise_more::dispatch,
         crate::matfun_extra::dispatch,
         crate::array_utils::dispatch,
+        crate::distributions::dispatch,
+        crate::stat_tests::dispatch,
+        crate::poly_interp::dispatch,
+        crate::bessel::dispatch,
+        crate::comp_geometry::dispatch,
+        crate::sparse_dense::dispatch,
+        crate::programming::dispatch,
     ] {
         if let Some(r) = dispatch(name, args, nargout)? {
             return Ok(Some(r));

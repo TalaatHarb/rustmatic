@@ -159,7 +159,7 @@ impl Parser {
                 let op = if a == "+" { BinOp::Add } else { BinOp::Sub };
                 let value = Expr::Binary(op, Box::new(Expr::Ident(name.clone())), Box::new(Expr::Num(1.0)));
                 let print = self.terminator()?;
-                return Ok(Stmt::Assign { targets: vec![LValue { name, indices: None }], value, print });
+                return Ok(Stmt::Assign { targets: vec![LValue::var(name)], value, print });
             }
         }
         let lhs = self.expr()?;
@@ -188,14 +188,23 @@ impl Parser {
     }
 
     fn to_lvalue(&self, e: &Expr) -> PResult<LValue> {
-        match e {
-            Expr::Ident(n) => Ok(LValue { name: n.clone(), indices: None }),
-            Expr::Index(base, args) => match &**base {
-                Expr::Ident(n) => Ok(LValue { name: n.clone(), indices: Some(args.clone()) }),
-                _ => Err(self.err("invalid assignment target".into())),
-            },
-            _ => Err(self.err("invalid assignment target".into())),
+        let mut chain = vec![];
+        let mut cur = e;
+        let name = loop {
+            match cur {
+                Expr::Ident(n) => break n.clone(),
+                Expr::Index(base, args) => { chain.push(LIndex::Paren(args.clone())); cur = base; }
+                Expr::CellIndex(base, args) => { chain.push(LIndex::Brace(args.clone())); cur = base; }
+                Expr::Field(base, f) => { chain.push(LIndex::Field(f.clone())); cur = base; }
+                Expr::DynField(base, f) => { chain.push(LIndex::DynField((**f).clone())); cur = base; }
+                _ => return Err(self.err("invalid assignment target".into())),
+            }
+        };
+        chain.reverse();
+        if let [LIndex::Paren(args)] = chain.as_slice() {
+            return Ok(LValue { name, indices: Some(args.clone()), chain: vec![] });
         }
+        Ok(LValue { name, indices: None, chain })
     }
 
     fn if_stmt(&mut self) -> PResult<Stmt> {
@@ -228,7 +237,7 @@ impl Parser {
         if paren { self.expect_op(")")?; }
         let body = self.block(&["end", "endfor", "endparfor"])?;
         self.end_block(&["end", "endfor", "endparfor"])?;
-        Ok(Stmt::For { var: LValue { name, indices: None }, range, body })
+        Ok(Stmt::For { var: LValue::var(name), range, body })
     }
 
     fn switch_stmt(&mut self) -> PResult<Stmt> {
@@ -423,6 +432,10 @@ impl Parser {
                 self.next();
                 let args = self.args(")")?;
                 e = Expr::Index(Box::new(e), args);
+            } else if self.is_op("{") && !(self.matrix_depth > 0 && self.toks[self.pos].space_before) {
+                self.next();
+                let args = self.args("}")?;
+                e = Expr::CellIndex(Box::new(e), args);
             } else if self.is_op("'") || self.is_op(".'") {
                 let conj = self.is_op("'");
                 self.next();
@@ -430,6 +443,16 @@ impl Parser {
             } else if self.is_op(".") && matches!(self.peek_at(1), Tok::Ident(_)) {
                 self.next();
                 e = Expr::Field(Box::new(e), self.ident()?);
+            } else if self.is_op(".") && matches!(self.peek_at(1), Tok::Op("(")) {
+                self.next();
+                self.next();
+                let saved = (self.matrix_depth, self.index_depth);
+                (self.matrix_depth, self.index_depth) = (0, 0);
+                let name = self.expr();
+                (self.matrix_depth, self.index_depth) = saved;
+                let name = name?;
+                self.expect_op(")")?;
+                e = Expr::DynField(Box::new(e), Box::new(name));
             } else {
                 return Ok(e);
             }
@@ -441,7 +464,7 @@ impl Parser {
         let saved_matrix = std::mem::take(&mut self.matrix_depth);
         let mut args = vec![];
         while !self.is_op(close) {
-            if self.is_op(":") && matches!(self.peek_at(1), Tok::Comma | Tok::Op(")")) {
+            if self.is_op(":") && matches!(self.peek_at(1), Tok::Comma | Tok::Op(")") | Tok::Op("}")) {
                 self.next();
                 args.push(Expr::Colon);
             } else {
@@ -473,7 +496,8 @@ impl Parser {
                 self.expect_op(")")?;
                 Ok(e)
             }
-            Tok::Op("[") => self.matrix(),
+            Tok::Op("[") => self.matrix("]"),
+            Tok::Op("{") => self.matrix("}"),
             Tok::Op(":") => Ok(Expr::Colon),
             Tok::Op("@") => self.handle(),
             _ => {
@@ -512,22 +536,22 @@ impl Parser {
         Ok(Expr::AnonFn(params, Box::new(body?)))
     }
 
-    fn matrix(&mut self) -> PResult<Expr> {
+    fn matrix(&mut self, close: &'static str) -> PResult<Expr> {
         self.matrix_depth += 1;
         let mut rows: Vec<Vec<Expr>> = vec![];
         let mut cur: Vec<Expr> = vec![];
         loop {
             match self.peek() {
-                Tok::Op("]") => { self.next(); break; }
+                Tok::Op(c) if *c == close => { self.next(); break; }
                 Tok::Semi | Tok::Newline => { self.next(); if !cur.is_empty() { rows.push(std::mem::take(&mut cur)); } }
                 Tok::Comma => { self.next(); }
-                Tok::Eof => return Err(self.err("parse error: unterminated matrix literal".into())),
+                Tok::Eof => return Err(self.err(format!("parse error: unterminated {} literal", if close == "]" { "matrix" } else { "cell" }))),
                 _ => cur.push(self.expr()?),
             }
         }
         if !cur.is_empty() { rows.push(cur); }
         self.matrix_depth -= 1;
-        Ok(Expr::Matrix(rows))
+        Ok(if close == "]" { Expr::Matrix(rows) } else { Expr::Cell(rows) })
     }
 }
 

@@ -22,7 +22,7 @@
 - The script CLI supports direct execution and transpilation:
   - `cargo run -p rustmatic-script -- run path/to/script.m`
   - `cargo run -p rustmatic-script -- transpile path/to/script.m [output.rs]`
-- The editor entry point is `cargo run -p rustmatic-editor -- [file.m]`.
+- The editor entry point is `cargo run -p rustmatic-editor -- [file.m|folder]`.
 
 There is no dedicated repository lint configuration or lint script. Release builds use
 `cargo build --release --target <target> -p rustmatic-script -p rustmatic-editor`.
@@ -34,7 +34,10 @@ There is no dedicated repository lint configuration or lint script. Release buil
     `Matrix` alias; scalars are 1x1 matrices.
   - `rustmatic-script` contains lexer, parser, AST, tree-walking interpreter, persistent
     interpreter sessions, project loading, and Rust transpilation.
-  - `rustmatic-editor` is a ratatui terminal UI that uses a persistent `Session`.
+  - `rustmatic-editor` is a ratatui terminal UI that uses a persistent `Session`: `main.rs`
+    holds the app (panes, keys, mouse, drawing), `tree.rs` the folder file tree, `view.rs`
+    viewport/wrapping helpers, and `buffer.rs` the text buffer. Console scroll offsets count
+    wrapped rows from the bottom so new output does not move a scrolled-back view.
   - `rustmatic-examples` discovers and runs bundled `.m` scripts and prints generated Rust.
 - `rustmatic/src/builtin.rs` is the shared name-based numeric builtin dispatcher. Core
   modules separate operations: `ops`, `linalg`, `reduce`, `index`, `fft`, `complex`,
@@ -48,10 +51,12 @@ There is no dedicated repository lint configuration or lint script. Release buil
 - `load_project` prepends sibling `.m` files that begin with `function` to the requested
   main script. This is how multi-file examples such as `scripts/statistics/main.m` work.
 - The interpreter has richer types than the core: `interp::Value` may contain a real matrix,
-  complex matrix, or string. Complex support is implemented separately and narrows to a real
+  complex matrix, string, function handle, cell array (`interp_cells.rs`) or struct array.
+  String functions that need cells live in `interp_strings.rs`; pp structs, complex `roots`,
+  `sqp` and handle-based iterative solvers live in `interp_numeric_ext.rs`. Complex support is implemented separately and narrows to a real
   matrix when its imaginary parts are zero.
 - The transpiler emits a standalone Rust program and deliberately has a smaller language
-  subset. It does not support complex values, string variables, try/catch, struct fields,
+  subset. It does not support complex values, string variables, try/catch, cells, structs,
   or some other interpreter-only constructs; it should report unsupported constructs rather
   than silently emit incorrect code.
 
@@ -91,12 +96,13 @@ There is no dedicated repository lint configuration or lint script. Release buil
   these surfaces only within the interpreter/transpiler capabilities documented here and in
   `README.md`.
 - The current explicit limitations include no separate integer or logical types, no N-D
-  arrays, and no cells or structs. 0/1 matrices act as masks by context. Function handles and
+  arrays, and no multi-row character arrays (such results become column cell arrays of
+  strings). Cells and structs exist only in the interpreter. 0/1 matrices act as masks by context. Function handles and
   anonymous functions exist only in the interpreter (`interp_functional.rs`); callback-driven
   numerics (`fzero`, `quad`, `ode45`, ...) take Rust closures in the core and are rejected by
   the transpiler.
 - The transpiler is intentionally stricter than the interpreter: numeric variables and
   numeric function behavior are supported, but string variables, complex numbers, try/catch,
-  struct fields, function handles, and some interpreter-only builtins are unsupported.
+  cells, structs, function handles, and some interpreter-only builtins are unsupported.
 - Tag pushes matching `v*` trigger `.github/workflows/release.yml`, publishing the script CLI
   and editor binaries for Linux, Windows, and macOS plus the bundled samples archive.

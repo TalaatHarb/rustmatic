@@ -7,11 +7,11 @@ use rustmatic::{ode, optimize, quadrature};
 
 /// Converts a script error raised inside a callback into a core error so it can travel
 /// through the closure-based algorithms in `rustmatic` (and back, losslessly).
-fn to_core(e: ScriptError) -> rustmatic::Error {
+pub(super) fn to_core(e: ScriptError) -> rustmatic::Error {
     rustmatic::Error::new(e.message)
 }
 
-fn real_scalar(v: Value, fname: &str) -> rustmatic::Result<f64> {
+pub(super) fn real_scalar(v: Value, fname: &str) -> rustmatic::Result<f64> {
     match v {
         Value::Num(m) if m.len() == 1 => Ok(m[[0, 0]]),
         Value::Cx(_) => Err(rustmatic::Error::new(format!("{fname}: complex function values are not supported"))),
@@ -19,7 +19,7 @@ fn real_scalar(v: Value, fname: &str) -> rustmatic::Result<f64> {
     }
 }
 
-fn real_matrix(v: Value, fname: &str) -> rustmatic::Result<Matrix> {
+pub(super) fn real_matrix(v: Value, fname: &str) -> rustmatic::Result<Matrix> {
     match v {
         Value::Num(m) => Ok(m),
         Value::Cx(_) => Err(rustmatic::Error::new(format!("{fname}: complex function values are not supported"))),
@@ -36,7 +36,7 @@ fn values(v: Value, n: usize, fname: &str) -> rustmatic::Result<Vec<f64>> {
 }
 
 /// Elements of a matrix in Octave's column-major linear order.
-fn column_major(m: &Matrix) -> Vec<f64> {
+pub(super) fn column_major(m: &Matrix) -> Vec<f64> {
     m.t().iter().copied().collect()
 }
 
@@ -47,12 +47,13 @@ fn scalar_arg(v: &Value, fname: &str, what: &str) -> RResult<f64> {
     }
 }
 
-fn real_arg(v: &Value, fname: &str) -> RResult<Matrix> {
+pub(super) fn real_arg(v: &Value, fname: &str) -> RResult<Matrix> {
     match v {
         Value::Num(m) => Ok(m.clone()),
         Value::Cx(_) => Err(ScriptError::runtime(format!("{fname}: complex arguments are not supported"))),
         Value::Str(_) => Err(ScriptError::runtime(format!("{fname}: string arguments are not supported"))),
         Value::Func(_) => Err(ScriptError::runtime(format!("{fname}: wrong type argument 'function handle'"))),
+        other => Err(ScriptError::runtime(format!("{fname}: wrong type argument '{}'", super::cells::type_desc(other)))),
     }
 }
 
@@ -69,11 +70,13 @@ fn name_value_pairs(args: &[Value], fname: &str) -> RResult<Vec<(String, Value)>
         .collect()
 }
 
-fn class_name(v: &Value) -> &'static str {
+pub(super) fn class_name(v: &Value) -> &'static str {
     match v {
         Value::Num(_) | Value::Cx(_) => "double",
         Value::Str(_) => "char",
         Value::Func(_) => "function_handle",
+        Value::Cell(_) => "cell",
+        Value::Struct(_) => "struct",
     }
 }
 
@@ -126,7 +129,7 @@ pub(super) const FUNCTIONAL_BUILTINS: &[&str] = &[
 
 impl Interpreter {
     /// Resolves a function argument given as a handle or a function name.
-    fn handle_arg(&mut self, v: &Value, fname: &str) -> RResult<Rc<Handle>> {
+    pub(super) fn handle_arg(&mut self, v: &Value, fname: &str) -> RResult<Rc<Handle>> {
         match v {
             Value::Func(h) => Ok(h.clone()),
             Value::Str(s) if s.trim_start().starts_with('@') => self.str2func(s),
@@ -324,65 +327,28 @@ impl Interpreter {
         }
     }
 
-    /// `arrayfun(f, A, ...)` with uniform scalar outputs, iterating in column-major order.
+    /// `arrayfun(f, A, ..., 'UniformOutput', tf, 'ErrorHandler', h)`, iterating in column-major order.
     fn arrayfun(&mut self, args: &[Value], nargout: usize) -> RResult<Vec<Value>> {
-        if args.len() < 2 {
+        let (pos, opts) = cells::split_options(args, &["UniformOutput", "ErrorHandler"]);
+        if pos.len() < 2 {
             return Err(ScriptError::runtime("Invalid call to arrayfun"));
         }
-        let h = self.handle_arg(&args[0], "arrayfun")?;
-        let mut inputs: Vec<&Value> = args[1..].iter().collect();
-        if let Some(pos) = inputs.iter().position(|v| matches!(v, Value::Str(s) if s.eq_ignore_ascii_case("UniformOutput") || s.eq_ignore_ascii_case("ErrorHandler"))) {
-            let opts = name_value_pairs(&args[1 + pos..].to_vec(), "arrayfun")?;
-            for (k, v) in opts {
-                let uniform = k == "uniformoutput" && matches!(&v, Value::Num(m) if m.len() == 1 && m[[0, 0]] != 0.0);
-                if !uniform {
-                    return Err(ScriptError::runtime(format!("arrayfun: option '{k}' is not supported (cell arrays are unavailable)")));
-                }
+        let h = self.handle_arg(&pos[0], "arrayfun")?;
+        let mut uniform_out = true;
+        let mut handler = None;
+        for (k, v) in &opts {
+            match k.as_str() {
+                "uniformoutput" => uniform_out = self.truthy(v),
+                _ => handler = Some(self.handle_arg(v, "arrayfun")?),
             }
-            inputs.truncate(pos);
         }
-        if inputs.is_empty() {
-            return Err(ScriptError::runtime("Invalid call to arrayfun"));
-        }
-        let shape = |v: &Value| match v {
-            Value::Str(s) => (1, s.chars().count()),
-            Value::Cx(c) => c.dim(),
-            Value::Func(_) => (1, 1),
-            Value::Num(m) => m.dim(),
-        };
-        let dim = shape(inputs[0]);
-        if inputs.iter().any(|v| shape(v) != dim) {
+        let inputs: Vec<(usize, usize, Vec<Value>)> = pos[1..].iter().map(cells::elements).collect();
+        let (rows, cols) = (inputs[0].0, inputs[0].1);
+        if inputs.iter().any(|i| (i.0, i.1) != (rows, cols)) {
             return Err(ScriptError::runtime("arrayfun: all the input arguments must have the same size and shape"));
         }
-        let element = |v: &Value, k: usize| -> Value {
-            let (i, j) = (k % dim.0.max(1), k / dim.0.max(1));
-            match v {
-                Value::Num(m) => Value::num(m[[i, j]]),
-                Value::Cx(c) => Value::from_complex(CMatrix::scalar(c.re[[i, j]], c.im[[i, j]])),
-                Value::Str(s) => Value::Str(s.chars().nth(k).map(String::from).unwrap_or_default()),
-                Value::Func(f) => Value::Func(f.clone()),
-            }
-        };
-        let nout = nargout.max(1);
-        let mut outs: Vec<Matrix> = vec![Matrix::zeros(dim); nout];
-        for k in 0..dim.0 * dim.1 {
-            let call_args = inputs.iter().map(|v| element(v, k)).collect();
-            let r = self.call_handle(&h, call_args, nargout)?;
-            if r.len() < nout && !(nargout == 0 && r.is_empty()) {
-                return Err(ScriptError::runtime("arrayfun: function returned fewer than nargout values"));
-            }
-            for (o, v) in outs.iter_mut().zip(r) {
-                match v {
-                    Value::Num(m) if m.len() == 1 => o[[k % dim.0, k / dim.0]] = m[[0, 0]],
-                    _ => return Err(ScriptError::runtime(
-                        "arrayfun: all values must be scalars when UniformOutput = true; use the 'UniformOutput', false options",
-                    )),
-                }
-            }
-        }
-        Ok(outs.into_iter().map(Value::Num).collect())
+        self.map_elements("arrayfun", &h, handler.as_deref(), &inputs, rows, cols, uniform_out, nargout)
     }
-
     /// `bsxfun(f, A, B)`: expands singleton dimensions to a common size, then calls `f` once
     /// with the expanded arrays (equivalent for elementwise functions).
     fn bsxfun(&mut self, args: &[Value]) -> RResult<Vec<Value>> {
@@ -408,11 +374,11 @@ impl Interpreter {
         if args.len() < needed || nargout > 3 {
             return Err(bad());
         }
-        if args.len() > needed {
-            return Err(ScriptError::runtime(format!("{name}: options structures are not supported")));
+        if args.len() > needed + 1 {
+            return Err(ScriptError::runtime(format!("{name}: extra function parameters are not supported")));
         }
         let h = self.handle_arg(&args[0], name)?;
-        let opts = optimize::OptimOptions::default();
+        let opts = optim_options(args.get(needed), name)?;
         let fname = name.to_string();
         let (x, fval, flag) = match name {
             "fzero" => {
@@ -555,8 +521,8 @@ impl Interpreter {
         if args.len() < 3 || nargout > 2 {
             return Err(ScriptError::runtime(format!("Invalid call to {name}")));
         }
-        if args.len() > 3 {
-            return Err(ScriptError::runtime(format!("{name}: ODE options structures and extra parameters are not supported")));
+        if args.len() > 4 {
+            return Err(ScriptError::runtime(format!("{name}: extra ODE function parameters are not supported")));
         }
         if nargout < 2 {
             return Err(ScriptError::runtime(format!("{name}: solution structure output is not supported; request [t, y]")));
@@ -574,8 +540,55 @@ impl Interpreter {
             }
             Ok(column_major(&m))
         };
-        let opts = ode::OdeOptions::default();
+        let opts = ode_options(args.get(3), name, n)?;
         let sol = if name == "ode45" { ode::ode45(f, &tspan, &y0, &opts)? } else { ode::ode23(f, &tspan, &y0, &opts)? };
         Ok(vec![Value::Num(sol.t_column()), Value::Num(sol.y_matrix())])
+    }
+}
+
+/// Converts an `optimset` structure (or `[]`) to core optimizer options.
+fn optim_options(v: Option<&Value>, name: &str) -> RResult<optimize::OptimOptions> {
+    let mut o = optimize::OptimOptions::default();
+    let Some(s) = options_struct(v, name)? else { return Ok(o) };
+    let num = |key: &str| -> RResult<Option<f64>> { cells::option(s, key).map(|v| scalar_option(v, name, key)).transpose() };
+    o.tol_x = num("TolX")?;
+    o.tol_fun = num("TolFun")?;
+    o.max_iter = num("MaxIter")?.map(|x| x as usize);
+    o.max_fun_evals = num("MaxFunEvals")?.map(|x| x as usize);
+    Ok(o)
+}
+
+/// Converts an `odeset` structure (or `[]`) to core ODE options for an `n`-component system.
+fn ode_options(v: Option<&Value>, name: &str, n: usize) -> RResult<ode::OdeOptions> {
+    let mut o = ode::OdeOptions::default();
+    let Some(s) = options_struct(v, name)? else { return Ok(o) };
+    let num = |key: &str| -> RResult<Option<f64>> { cells::option(s, key).map(|v| scalar_option(v, name, key)).transpose() };
+    if let Some(r) = num("RelTol")? { o.rel_tol = r; }
+    if let Some(a) = cells::option(s, "AbsTol") {
+        let a = column_major(&real_arg(a, name)?);
+        if a.len() != 1 && a.len() != n {
+            return Err(ScriptError::runtime(format!("{name}: AbsTol must be a scalar or have {n} elements")));
+        }
+        o.abs_tol = a;
+    }
+    o.initial_step = num("InitialStep")?;
+    o.max_step = num("MaxStep")?;
+    o.refine = num("Refine")?.map(|x| x as usize);
+    Ok(o)
+}
+
+fn options_struct<'a>(v: Option<&'a Value>, name: &str) -> RResult<Option<&'a cells::StructArray>> {
+    match v {
+        None => Ok(None),
+        Some(Value::Struct(s)) if s.elems.len() == 1 => Ok(Some(s)),
+        Some(Value::Num(m)) if m.is_empty() => Ok(None),
+        Some(_) => Err(ScriptError::runtime(format!("{name}: OPTIONS must be a scalar structure"))),
+    }
+}
+
+fn scalar_option(v: &Value, name: &str, key: &str) -> RResult<f64> {
+    match v {
+        Value::Num(m) if m.len() == 1 => Ok(m[[0, 0]]),
+        _ => Err(ScriptError::runtime(format!("{name}: option {key} must be a real scalar"))),
     }
 }

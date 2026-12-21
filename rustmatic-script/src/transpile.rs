@@ -327,6 +327,7 @@ impl Gen {
     fn assign(&mut self, targets: &[LValue], value: &Expr, print: bool) -> TResult<()> {
         if targets.len() == 1 {
             let t = &targets[0];
+            if !t.chain.is_empty() { return err("cell and struct assignments are not supported"); }
             let rhs = self.expr(value)?;
             match &t.indices {
                 None => self.line(&format!("{} = {rhs};", ident(&t.name))),
@@ -340,7 +341,7 @@ impl Gen {
         }
         let Expr::Index(base, args) = value else { return err("multiple assignment requires a function call on the right-hand side") };
         let Expr::Ident(fname) = &**base else { return err("multiple assignment requires a function call on the right-hand side") };
-        if targets.iter().any(|t| t.indices.is_some()) { return err("indexed targets in multiple assignment are not supported"); }
+        if targets.iter().any(|t| t.indices.is_some() || !t.chain.is_empty()) { return err("indexed targets in multiple assignment are not supported"); }
         let id = self.next_id();
         if let Some(sig) = self.funcs.get(fname).cloned() {
             if targets.len() > sig.outputs { return err(format!("{fname} returns {} value(s)", sig.outputs)); }
@@ -631,7 +632,8 @@ impl Gen {
                     self.value_call(name, args)?
                 }
             }
-            Expr::Field(..) => return err("struct fields are not supported"),
+            Expr::Field(..) | Expr::DynField(..) => return err("struct fields are not supported"),
+            Expr::Cell(_) | Expr::CellIndex(..) => return err("cell arrays are not supported"),
             Expr::FuncHandle(_) | Expr::AnonFn(..) => return err("function handles and anonymous functions are not supported"),
             Expr::Matrix(rows) => {
                 if rows.is_empty() { return Ok("Matrix::zeros((0, 0))".into()); }

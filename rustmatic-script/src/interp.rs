@@ -14,6 +14,13 @@ use std::time::Instant;
 
 #[path = "interp_functional.rs"]
 mod functional;
+#[path = "interp_cells.rs"]
+mod cells;
+#[path = "interp_strings.rs"]
+mod strings;
+#[path = "interp_numeric_ext.rs"]
+mod numeric_ext;
+pub use cells::{CellArray, StructArray};
 
 /// Builtins implemented in this crate rather than in the core `rustmatic::builtin`.
 const INTERP_BUILTINS: &[&str] = &[
@@ -42,14 +49,16 @@ const SHAPE: &[&str] = &[
 
 type RResult<T> = Result<T, ScriptError>;
 
-/// A runtime value: a numeric matrix, a complex matrix, a character row vector or a
-/// function handle.
+/// A runtime value: a numeric matrix, a complex matrix, a character row vector, a
+/// function handle, a cell array or a struct array.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Value {
     Num(Matrix),
     Cx(CMatrix),
     Str(String),
     Func(Rc<Handle>),
+    Cell(CellArray),
+    Struct(StructArray),
 }
 
 /// The target of a function handle.
@@ -96,6 +105,8 @@ impl Value {
             Value::Cx(c) => c.re.clone(),
             Value::Str(s) => rustmatic::row(s.chars().map(|c| c as u32 as f64).collect()),
             Value::Func(_) => Matrix::zeros((0, 0)),
+            Value::Cell(c) => Matrix::zeros((c.rows, c.cols)),
+            Value::Struct(s) => Matrix::zeros((s.rows, s.cols)),
         }
     }
 
@@ -105,6 +116,7 @@ impl Value {
             Value::Num(m) => Ok(m.iter().map(|&c| char::from_u32(c as u32).unwrap_or('?')).collect()),
             Value::Cx(_) => Err(ScriptError::runtime("complex values cannot be used as text")),
             Value::Func(_) => Err(ScriptError::runtime("function handles cannot be used as text")),
+            Value::Cell(_) | Value::Struct(_) => Err(ScriptError::runtime(format!("wrong type argument '{}'", cells::type_desc(self)))),
         }
     }
 }
@@ -142,7 +154,7 @@ fn preview(v: &Value) -> String {
         }
         Value::Str(s) => format!("'{}'", s.chars().take(20).collect::<String>()),
         Value::Func(h) => format_handle(h),
-        _ => String::new(),
+        other => cells::preview_container(other).unwrap_or_default(),
     }
 }
 
@@ -202,6 +214,8 @@ impl Interpreter {
                     Value::Cx(c) => format!("{}x{} complex", c.dim().0, c.dim().1),
                     Value::Str(s) => format!("1x{} char", s.chars().count()),
                     Value::Func(_) => "1x1 function_handle".to_string(),
+                    Value::Cell(c) => format!("{}x{} cell", c.rows, c.cols),
+                    Value::Struct(s) => format!("{}x{} struct", s.rows, s.cols),
                 };
                 (k.clone(), desc)
             })
@@ -227,12 +241,7 @@ impl Interpreter {
         for (n, d) in &ws {
             let val = &self.frames[0].vars[n];
             let (size, class) = d.split_once(' ').unwrap_or((d, ""));
-            let bytes = match val {
-                Value::Num(m) => m.len() * 8,
-                Value::Cx(c) => c.re.len() * 16,
-                Value::Str(s) => s.chars().count(),
-                Value::Func(_) => 0,
-            };
+            let bytes = cells::byte_size(val);
             out.push_str(&format!("  {n:<10}  {size:<10}  {bytes:>6}  {class}\n"));
         }
         out.push('\n');
@@ -252,7 +261,7 @@ impl Interpreter {
     fn exist_code(&self, name: &str) -> f64 {
         if self.lookup(name).is_some() { 1.0 }
         else if self.functions.contains_key(name) { 103.0 }
-        else if INTERP_BUILTINS.contains(&name) || functional::FUNCTIONAL_BUILTINS.contains(&name) || !matches!(builtin::call(name, &[], 0), Ok(None)) { 5.0 }
+        else if INTERP_BUILTINS.contains(&name) || functional::FUNCTIONAL_BUILTINS.contains(&name) || strings::STRING_BUILTINS.contains(&name) || numeric_ext::NUMERIC_EXT_BUILTINS.contains(&name) || cells::CELL_BUILTINS.contains(&name) || !matches!(builtin::call(name, &[], 0), Ok(None)) { 5.0 }
         else { 0.0 }
     }
 
@@ -310,10 +319,7 @@ impl Interpreter {
 
     fn print_var(&mut self, name: &str) -> RResult<()> {
         let text = match self.lookup(name) {
-            Some(Value::Num(m)) => format::display_matrix(name, m),
-            Some(Value::Cx(c)) => format::display_cmatrix(name, c),
-            Some(Value::Str(s)) => format!("{name} = {s}\n"),
-            Some(Value::Func(h)) => display_handle(name, h),
+            Some(v) => cells::display_value(name, v),
             None => return Ok(()),
         };
         self.write(&text)
@@ -378,6 +384,19 @@ impl Interpreter {
             },
             Stmt::For { var, range, body } => {
                 let r = self.eval(range)?;
+                if let Value::Cell(_) | Value::Struct(_) = &r {
+                    let cols = r.matrix().ncols();
+                    for j in 0..cols {
+                        let v = self.index_container(&r, &[Expr::Colon, Expr::Num((j + 1) as f64)])?;
+                        self.assign(var, v)?;
+                        match self.exec_block(body)? {
+                            Flow::Break => break,
+                            Flow::Return => return Ok(Flow::Return),
+                            _ => {}
+                        }
+                    }
+                    return Ok(Flow::Normal);
+                }
                 let is_str = matches!(r, Value::Str(_));
                 let m = r.matrix();
                 let im = if let Value::Cx(c) = &r { Some(c.im.clone()) } else { None };
@@ -427,6 +446,7 @@ impl Interpreter {
 
     fn switch_matches(&self, subject: &Value, label: &Value) -> bool {
         match (subject, label) {
+            (_, Value::Cell(c)) => c.data.iter().any(|l| self.switch_matches(subject, l)),
             (Value::Str(a), Value::Str(b)) => a == b,
             (Value::Num(a), Value::Num(b)) => a.len() == 1 && b.len() == 1 && a[[0, 0]] == b[[0, 0]],
             _ => false,
@@ -461,30 +481,43 @@ impl Interpreter {
     /// Octave-style description of a name for `type`.
     fn type_text(&self, name: &str) -> RResult<String> {
         if let Some(v) = self.lookup(name) {
-            let shown = match v {
-                Value::Num(m) => format::display_matrix(name, m),
-                Value::Cx(c) => format::display_cmatrix(name, c),
-                Value::Str(s) => format!("{name} = {s}\n"),
-                Value::Func(h) => display_handle(name, h),
-            };
+            let shown = cells::display_value(name, v);
             return Ok(format!("{name} is a variable\n\n{shown}\n"));
         }
         if let Some(f) = self.functions.get(name) {
             let src = self.func_src.get(name).cloned().unwrap_or_else(|| format!("function {}", f.name));
             return Ok(format!("{name} is the command-line function:\n\n{src}\n\n"));
         }
-        if INTERP_BUILTINS.contains(&name) || functional::FUNCTIONAL_BUILTINS.contains(&name) || !matches!(builtin::call(name, &[], 0), Ok(None)) {
+        if INTERP_BUILTINS.contains(&name) || functional::FUNCTIONAL_BUILTINS.contains(&name) || strings::STRING_BUILTINS.contains(&name) || numeric_ext::NUMERIC_EXT_BUILTINS.contains(&name) || cells::CELL_BUILTINS.contains(&name) || !matches!(builtin::call(name, &[], 0), Ok(None)) {
             return Ok(format!("{name} is a built-in function\n"));
         }
         Err(ScriptError::runtime(format!("type: '{name}' undefined")))
     }
 
     fn assign(&mut self, target: &LValue, value: Value) -> RResult<()> {
+        if !target.chain.is_empty() {
+            let base = self.lookup(&target.name).cloned();
+            let new = self.assign_path(base, &target.chain, value)?;
+            self.vars().insert(target.name.clone(), new);
+            return Ok(());
+        }
         let Some(indices) = &target.indices else {
             self.vars().insert(target.name.clone(), value);
             return Ok(());
         };
-        let base = self.lookup(&target.name).cloned().unwrap_or(Value::Num(Matrix::zeros((0, 0))));
+        let base = self.lookup(&target.name).cloned();
+        let new = if matches!(base, Some(Value::Cell(_) | Value::Struct(_))) || matches!(value, Value::Cell(_) | Value::Struct(_)) {
+            self.assign_path(base, &[LIndex::Paren(indices.clone())], value)?
+        } else {
+            self.assign_numeric(base, indices, value)?
+        };
+        self.vars().insert(target.name.clone(), new);
+        Ok(())
+    }
+
+    /// `base(indices) = value` for numeric, complex and character values.
+    fn assign_numeric(&mut self, base: Option<Value>, indices: &[Expr], value: Value) -> RResult<Value> {
+        let base = base.unwrap_or(Value::Num(Matrix::zeros((0, 0))));
         if matches!(base, Value::Func(_)) || matches!(value, Value::Func(_)) {
             return Err(ScriptError::runtime("operator = undefined for indexed function handle assignment"));
         }
@@ -495,13 +528,10 @@ impl Interpreter {
         if matches!(base, Value::Cx(_)) || matches!(value, Value::Cx(_)) {
             let (b, v) = (base.complex(), value.complex());
             let (re, im) = (index::set(&b.re, &args, &v.re)?, index::set(&b.im, &args, &v.im)?);
-            self.vars().insert(target.name.clone(), Value::from_complex(CMatrix { re, im }));
-            return Ok(());
+            return Ok(Value::from_complex(CMatrix { re, im }));
         }
         let result = index::set(&base_m, &args, &value.matrix())?;
-        let new = if base_is_str && matches!(value, Value::Str(_)) { Value::Str(Value::Num(result).text()?) } else { Value::Num(result) };
-        self.vars().insert(target.name.clone(), new);
-        Ok(())
+        Ok(if base_is_str && matches!(value, Value::Str(_)) { Value::Str(Value::Num(result).text()?) } else { Value::Num(result) })
     }
 
     /// Evaluates index arguments (`None` for a bare colon), resolving `end` against `base`.
@@ -557,6 +587,7 @@ impl Interpreter {
                 }
                 Ok(vec![self.index_value(&v, args)?])
             }
+            Expr::CellIndex(..) | Expr::Field(..) | Expr::DynField(..) => self.eval_access(e),
             _ => Ok(vec![self.eval_single(e)?]),
         }
     }
@@ -567,7 +598,7 @@ impl Interpreter {
             if matches!(a, Expr::Colon) {
                 vals.push(Value::Str(":".into()));
             } else {
-                vals.push(self.eval(a)?);
+                vals.extend(self.eval_list(a)?);
             }
         }
         Ok(vals)
@@ -599,6 +630,12 @@ impl Interpreter {
                     return Err(ScriptError::runtime("max_recursion_depth exceeded"));
                 }
                 let mut vars: HashMap<String, Value> = captured.iter().cloned().collect();
+                let mut args = args;
+                if variadic {
+                    let fixed = params.len() - 1;
+                    let rest = if args.len() > fixed { args.split_off(fixed) } else { vec![] };
+                    vars.insert("varargin".into(), Value::Cell(CellArray::row(rest)));
+                }
                 for (p, a) in params.iter().zip(args) {
                     if p != "~" { vars.insert(p.clone(), a); }
                 }
@@ -620,6 +657,9 @@ impl Interpreter {
     }
 
     fn index_value(&mut self, v: &Value, args: &[Expr]) -> RResult<Value> {
+        if matches!(v, Value::Cell(_) | Value::Struct(_)) {
+            return self.index_container(v, args);
+        }
         let m = v.matrix();
         let idx = self.eval_indices(args, &m)?;
         let a: Vec<Arg> = idx.iter().map(|v| v.as_ref().map_or(Arg::All, Arg::Val)).collect();
@@ -683,6 +723,7 @@ impl Interpreter {
             Expr::Transpose(inner, conj) => match self.eval(inner)? {
                 Value::Cx(c) => Value::Cx(if *conj { c.ctranspose() } else { c.transpose() }),
                 Value::Func(_) => return Err(ScriptError::runtime("transpose not defined for function handle")),
+                v @ (Value::Cell(_) | Value::Struct(_)) => cells::transpose_container(&v).unwrap(),
                 s => Value::Num(ops::transpose(&s.matrix())),
             },
             Expr::Range(a, step, b) => {
@@ -691,25 +732,23 @@ impl Interpreter {
                 let stop = rustmatic::as_scalar(&self.eval(b)?.matrix())?;
                 Value::Num(rustmatic::range(start, step, stop))
             }
-            Expr::Field(base, field) => {
-                let v = self.eval(base)?;
-                match (v, field.as_str()) {
-                    (Value::Str(s), "message") => Value::Str(s),
-                    (Value::Str(_), "identifier") => Value::Str(String::new()),
-                    _ => return Err(ScriptError::runtime(format!("invalid use of a field access '.{field}'"))),
-                }
-            }
             Expr::Matrix(rows) => self.matrix_literal(rows)?,
+            Expr::Cell(rows) => self.cell_literal(rows)?,
             Expr::FuncHandle(name) => Value::Func(Rc::new(Handle::Named(name.clone()))),
             Expr::AnonFn(params, body) => self.make_anon(params, body),
-            Expr::Ident(_) | Expr::Index(..) => unreachable!("handled by eval_multi"),
+            Expr::Ident(_) | Expr::Index(..) | Expr::Field(..) | Expr::DynField(..) | Expr::CellIndex(..) => unreachable!("handled by eval_multi"),
         })
     }
 
     fn matrix_literal(&mut self, rows: &[Vec<Expr>]) -> RResult<Value> {
         let mut row_vals: Vec<Vec<Value>> = vec![];
         for r in rows {
-            row_vals.push(r.iter().map(|e| self.eval(e)).collect::<RResult<_>>()?);
+            let mut vals = vec![];
+            for e in r { vals.extend(self.eval_list(e)?); }
+            row_vals.push(vals);
+        }
+        if row_vals.iter().flatten().any(|v| matches!(v, Value::Cell(_) | Value::Struct(_))) {
+            return self.concat_containers(row_vals);
         }
         for v in row_vals.iter().flatten() {
             no_func(v, "concatenation")?;
@@ -743,7 +782,7 @@ fn substitute_end(e: &Expr, end: f64, is_var: &dyn Fn(&str) -> bool) -> Expr {
         Expr::Binary(o, a, b) => Expr::Binary(*o, sub(a), sub(b)),
         Expr::Transpose(a, c) => Expr::Transpose(sub(a), *c),
         Expr::Range(a, s, b) => Expr::Range(sub(a), s.as_ref().map(|s| sub(s)), sub(b)),
-        Expr::Index(base, args) if !matches!(&**base, Expr::Ident(n) if is_var(n)) => {
+        Expr::Index(base, args) if matches!(&**base, Expr::Ident(n) if !is_var(n)) => {
             Expr::Index(sub(base), args.iter().map(|a| substitute_end(a, end, is_var)).collect())
         }
         Expr::Matrix(rows) => Expr::Matrix(rows.iter().map(|r| r.iter().map(|x| substitute_end(x, end, is_var)).collect()).collect()),
@@ -752,8 +791,9 @@ fn substitute_end(e: &Expr, end: f64, is_var: &dyn Fn(&str) -> bool) -> Expr {
 }
 
 fn no_func(v: &Value, what: &str) -> RResult<()> {
-    if matches!(v, Value::Func(_)) {
-        return Err(ScriptError::runtime(format!("{what} not implemented for 'function handle' operations")));
+    if matches!(v, Value::Func(_) | Value::Cell(_) | Value::Struct(_)) {
+        let desc = if matches!(v, Value::Func(_)) { "function handle" } else { functional::class_name(v) };
+        return Err(ScriptError::runtime(format!("{what} not implemented for '{desc}' operations")));
     }
     Ok(())
 }
@@ -769,11 +809,12 @@ fn collect_idents(e: &Expr, out: &mut Vec<String>) {
             if let Some(s) = s { collect_idents(s, out); }
             collect_idents(b, out);
         }
-        Expr::Index(base, args) => {
+        Expr::Index(base, args) | Expr::CellIndex(base, args) => {
             collect_idents(base, out);
             args.iter().for_each(|a| collect_idents(a, out));
         }
-        Expr::Matrix(rows) => rows.iter().flatten().for_each(|a| collect_idents(a, out)),
+        Expr::DynField(base, name) => { collect_idents(base, out); collect_idents(name, out); }
+        Expr::Matrix(rows) | Expr::Cell(rows) => rows.iter().flatten().for_each(|a| collect_idents(a, out)),
         Expr::AnonFn(params, body) => {
             let mut inner = vec![];
             collect_idents(body, &mut inner);
@@ -959,6 +1000,7 @@ fn fmt_args(args: &[Value]) -> Vec<FmtArg> {
             Value::Num(m) => format::matrix_args(m),
             Value::Cx(c) => format::cmatrix_args(c),
             Value::Func(h) => vec![FmtArg::Str(format_handle(h))],
+            Value::Cell(_) | Value::Struct(_) => vec![],
         })
         .collect()
 }
@@ -977,7 +1019,7 @@ fn num2str(v: &Value, extra: Option<&Value>) -> RResult<String> {
             Ok(format!("{}{sign}{}i", num2str_real(&rustmatic::scalar(r), extra)?, num2str_real(&rustmatic::scalar(i.abs()), extra)?))
         }
         Value::Cx(_) => Err(ScriptError::runtime("num2str: only scalar complex values are supported")),
-        Value::Func(_) => Err(ScriptError::runtime("num2str: X must be a numeric, logical, or character array")),
+        _ => Err(ScriptError::runtime("num2str: X must be a numeric, logical, or character array")),
     }
 }
 
@@ -986,7 +1028,7 @@ fn num2str_real(m: &Matrix, extra: Option<&Value>) -> RResult<String> {
         match extra {
             Some(Value::Str(f)) => format::sprintf(f, &[FmtArg::Num(x)]),
             Some(Value::Num(p)) => format::fmt_g(x, p.iter().next().copied().unwrap_or(5.0) as usize, false),
-            Some(Value::Cx(_)) | Some(Value::Func(_)) => format::fmt_g(x, 5, false),
+            Some(_) => format::fmt_g(x, 5, false),
             None if x.fract() == 0.0 && x.is_finite() => format!("{}", x as i64),
             None if !x.is_finite() => format::fmt_g(x, 5, false),
             None => {
@@ -1017,6 +1059,15 @@ impl Interpreter {
         if let Some(f) = self.functions.get(name).cloned() {
             return self.call_user(&f, args, nargout);
         }
+        if let Some(r) = self.call_strings(name, &args, nargout)? {
+            return Ok(r);
+        }
+        if let Some(r) = self.call_numeric_ext(name, &args, nargout)? {
+            return Ok(r);
+        }
+        if let Some(r) = self.call_cells(name, &args, nargout)? {
+            return Ok(r);
+        }
         if let Some(r) = self.call_functional(name, &args, nargout)? {
             return Ok(r);
         }
@@ -1034,6 +1085,7 @@ impl Interpreter {
                     Value::Cx(_) => return Err(ScriptError::runtime(format!("{name}: complex arguments are not supported"))),
                     Value::Str(_) => return Err(ScriptError::runtime(format!("{name}: string arguments are not supported"))),
                     Value::Func(_) => return Err(ScriptError::runtime(format!("{name}: wrong type argument 'function handle'"))),
+                    other => return Err(ScriptError::runtime(format!("{name}: wrong type argument '{}'", cells::type_desc(other)))),
                 }
             }
         }
@@ -1140,11 +1192,13 @@ impl Interpreter {
         Err(ScriptError::runtime(format!("{name}: complex arguments are not supported")))
     }
 
-    fn call_user(&mut self, f: &FuncDef, args: Vec<Value>, nargout: usize) -> RResult<Vec<Value>> {
-        if args.len() > f.params.len() {
+    fn call_user(&mut self, f: &FuncDef, mut args: Vec<Value>, nargout: usize) -> RResult<Vec<Value>> {
+        let variadic_in = f.params.last().is_some_and(|p| p == "varargin");
+        let variadic_out = f.outputs.last().is_some_and(|p| p == "varargout");
+        if args.len() > f.params.len() && !variadic_in {
             return Err(ScriptError::runtime(format!("{}: function called with too many inputs", f.name)));
         }
-        if nargout > f.outputs.len().max(1) {
+        if nargout > f.outputs.len().max(1) && !variadic_out {
             return Err(ScriptError::runtime(format!("{}: function called with too many outputs", f.name)));
         }
         if self.frames.len() >= MAX_DEPTH {
@@ -1152,6 +1206,11 @@ impl Interpreter {
         }
         let mut vars = HashMap::new();
         let nargin = args.len();
+        if variadic_in {
+            let fixed = f.params.len() - 1;
+            let rest = if args.len() > fixed { args.split_off(fixed) } else { vec![] };
+            vars.insert("varargin".to_string(), Value::Cell(CellArray::row(rest)));
+        }
         for (p, a) in f.params.iter().zip(args) {
             vars.insert(p.clone(), a);
         }
@@ -1161,13 +1220,28 @@ impl Interpreter {
         let res = self.exec_block(&f.body);
         let frame = self.frames.pop().unwrap();
         res?;
-        let wanted = nargout.max(1).min(f.outputs.len());
+        let fixed_outs = if variadic_out { f.outputs.len() - 1 } else { f.outputs.len() };
+        let wanted = nargout.max(1).min(fixed_outs);
         let mut out = vec![];
         for o in &f.outputs[..wanted] {
             match frame.vars.get(o) {
                 Some(v) => out.push(v.clone()),
                 None if nargout == 0 => break,
                 None => return Err(ScriptError::runtime(format!("'{o}' undefined"))),
+            }
+        }
+        if variadic_out && out.len() == wanted && nargout.max(1) > wanted {
+            match frame.vars.get("varargout") {
+                Some(Value::Cell(c)) => {
+                    let need = nargout.max(1) - wanted;
+                    if c.data.len() < need && nargout > 0 {
+                        return Err(ScriptError::runtime(format!("{}: some elements undefined in return list", f.name)));
+                    }
+                    out.extend(c.data.iter().take(need).cloned());
+                }
+                Some(_) => return Err(ScriptError::runtime("varargout must be a cell array object")),
+                None if nargout <= wanted.max(1) => {}
+                None => return Err(ScriptError::runtime("'varargout' undefined")),
             }
         }
         Ok(out)
@@ -1199,6 +1273,7 @@ impl Interpreter {
                     Value::Num(m) => format::disp_matrix(m),
                     Value::Cx(c) => format::disp_cmatrix(c),
                     Value::Func(h) => format!("{}\n", format_handle(h)),
+                    other => cells::disp_container(other).unwrap_or_default(),
                 };
                 self.write(&text)?;
                 none
@@ -1211,13 +1286,13 @@ impl Interpreter {
                 }
                 Self::ensure_nonempty(rest, name)?;
                 let text = match name {
-                    "fdisp" => match &rest[0] { Value::Str(s) => format!("{s}\n"), Value::Num(m) => format::disp_matrix(m), Value::Cx(c) => format::disp_cmatrix(c), Value::Func(h) => format!("{}\n", format_handle(h)) },
+                    "fdisp" => match &rest[0] { Value::Str(s) => format!("{s}\n"), Value::Num(m) => format::disp_matrix(m), Value::Cx(c) => format::disp_cmatrix(c), Value::Func(h) => format!("{}\n", format_handle(h)), other => cells::disp_container(other).unwrap_or_default() },
                     "puts" | "fputs" => rest[0].text()?,
                     _ => match &rest[0] {
                         Value::Str(f) => format::sprintf(f, &fmt_args(&rest[1..])),
                         Value::Num(m) => format::sprintf("%g\n", &format::matrix_args(m)),
                         Value::Cx(c) => format::sprintf("%g\n", &format::cmatrix_args(c)),
-                        Value::Func(_) => return Err(ScriptError::runtime(format!("{name}: format TEMPLATE must be a string"))),
+                        _ => return Err(ScriptError::runtime(format!("{name}: format TEMPLATE must be a string"))),
                     },
                 };
                 if fid == 2.0 { eprint!("{text}"); } else { self.write(&text)?; }

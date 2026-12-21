@@ -32,7 +32,13 @@ pub enum Expr {
     /// `f(args)` or `a(idx)`.
     Index(Box<Expr>, Vec<Expr>),
     Field(Box<Expr>, String),
+    /// Dynamic field access `s.(expr)`.
+    DynField(Box<Expr>, Box<Expr>),
+    /// Cell content indexing `c{args}`, which yields a comma-separated list.
+    CellIndex(Box<Expr>, Vec<Expr>),
     Matrix(Vec<Vec<Expr>>),
+    /// Cell array literal `{a, b; c, d}`.
+    Cell(Vec<Vec<Expr>>),
     /// Named function handle `@name`.
     FuncHandle(String),
     /// Anonymous function `@(params) body`.
@@ -136,13 +142,26 @@ impl Expr {
                 out.push('.');
                 out.push_str(name);
             }
-            Expr::Matrix(rows) => {
-                out.push('[');
+            Expr::DynField(base, name) => {
+                self.write_child(base, 10, out);
+                out.push_str(".(");
+                name.write_source(out);
+                out.push(')');
+            }
+            Expr::CellIndex(base, args) => {
+                self.write_child(base, 10, out);
+                out.push('{');
+                Self::write_list(args, out);
+                out.push('}');
+            }
+            Expr::Matrix(rows) | Expr::Cell(rows) => {
+                let cell = matches!(self, Expr::Cell(_));
+                out.push(if cell { '{' } else { '[' });
                 for (i, r) in rows.iter().enumerate() {
                     if i > 0 { out.push_str("; "); }
                     Self::write_list(r, out);
                 }
-                out.push(']');
+                out.push(if cell { '}' } else { ']' });
             }
             Expr::FuncHandle(n) => { out.push('@'); out.push_str(n); }
             Expr::AnonFn(params, body) => {
@@ -171,7 +190,27 @@ fn format_number(n: f64) -> String {
 #[derive(Debug, Clone, PartialEq)]
 pub struct LValue {
     pub name: String,
+    /// Arguments of a plain `name(args) = ...` target.
     pub indices: Option<Vec<Expr>>,
+    /// Access path of a nested target such as `s.a(2) = ...` or `c{3} = ...`; empty for
+    /// plain and simply indexed targets.
+    pub chain: Vec<LIndex>,
+}
+
+impl LValue {
+    /// A plain variable target.
+    pub fn var(name: impl Into<String>) -> LValue {
+        LValue { name: name.into(), indices: None, chain: vec![] }
+    }
+}
+
+/// One step of a nested assignment target.
+#[derive(Debug, Clone, PartialEq)]
+pub enum LIndex {
+    Paren(Vec<Expr>),
+    Brace(Vec<Expr>),
+    Field(String),
+    DynField(Expr),
 }
 
 #[derive(Debug, Clone, PartialEq)]

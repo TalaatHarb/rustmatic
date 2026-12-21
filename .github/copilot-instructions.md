@@ -49,7 +49,8 @@ There is no dedicated repository lint configuration or lint script. Release buil
   recursive or deep interpreter work instead of running the interpreter directly on a
   normal thread.
 - `load_project` prepends sibling `.m` files that begin with `function` to the requested
-  main script. This is how multi-file examples such as `scripts/statistics/main.m` work.
+  main script. This is how multi-file examples such as `scripts/statistics/main.m` work;
+  the editor's run uses `project_functions` to do the same for its (possibly unsaved) buffer.
 - The interpreter has richer types than the core: `interp::Value` may contain a real matrix,
   complex matrix, string, function handle, cell array (`interp_cells.rs`) or struct array.
   String functions that need cells live in `interp_strings.rs`; pp structs, complex `roots`,

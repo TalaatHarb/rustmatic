@@ -272,8 +272,12 @@ impl App {
         self.quit |= r.exit_requested;
     }
 
+    /// Runs the buffer (saved or not) together with the function files next to it, like
+    /// `rustmatic-script run`, so multi-file projects resolve their helper functions.
     fn run_script(&mut self) {
-        let report = self.session.exec(&self.editor.text());
+        let mut src = rustmatic_script::project_functions(&self.path).unwrap_or_default();
+        src.push_str(&self.editor.text());
+        let report = self.session.exec(&src);
         self.print(&format!(">> run {}", self.path.display()));
         self.show(None, report);
         self.status = "script executed".into();
@@ -1081,6 +1085,21 @@ mod tests {
         a.editor_key(KeyCode::End, true);
         render(&mut a, 100, 40);
         assert_eq!(a.editor_view.top, 100 - h);
+    }
+
+    #[test]
+    fn running_a_script_loads_sibling_function_files() {
+        let dir = temp_dir("project");
+        std::fs::write(dir.join("twice.m"), "function y = twice(x)\n  y = 2 * x;\nend\n").unwrap();
+        std::fs::write(dir.join("main.m"), "disp(twice(21))\n").unwrap();
+        let mut a = app();
+        a.open_file(&dir.join("main.m"));
+        a.run_script();
+        assert!(a.console.iter().any(|l| l.trim() == "42"), "{:?}", a.console);
+        a.command.set("twice(5)".into());
+        a.run_command();
+        assert!(a.console.iter().any(|l| l.contains("10")), "{:?}", a.console);
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]

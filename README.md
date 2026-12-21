@@ -83,7 +83,8 @@ Omit `output.rs` to print generated Rust to standard output. The same `run` and
 The CLI loads sibling `.m` files whose first non-comment line starts with
 `function` before running or transpiling the main file, so a project such as
 `samples/statistics/main.m` needs its sibling function files alongside it.
-The editor runs its buffer directly and does not load those sibling files.
+The editor's F5 does the same: it runs the buffer (even unsaved) after the saved
+function files in its folder, and those functions stay callable from the command line.
 
 Transpilation produces Rust source that depends on the `rustmatic` core crate,
 not a self-contained executable. To compile it, install Rust, create a Cargo

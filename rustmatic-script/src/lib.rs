@@ -108,6 +108,15 @@ pub fn run_to_string(src: &str) -> Result<String, ScriptError> {
 /// `.m` file in the same directory that starts with `function` is prepended to the main script.
 pub fn load_project(main: &Path) -> io::Result<String> {
     let main_src = std::fs::read_to_string(main)?;
+    let mut src = project_functions(main)?;
+    src.push_str(&main_src);
+    Ok(src)
+}
+
+/// The function files next to main (every other `.m` file in its directory whose first
+/// code line starts with `function`), concatenated in name order. `main` itself need not
+/// exist, so editors can run an unsaved buffer together with its saved sibling functions.
+pub fn project_functions(main: &Path) -> io::Result<String> {
     let dir = main.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or(Path::new("."));
     let mut siblings: Vec<_> = std::fs::read_dir(dir)?
         .filter_map(|e| e.ok().map(|e| e.path()))
@@ -122,7 +131,6 @@ pub fn load_project(main: &Path) -> io::Result<String> {
             src.push('\n');
         }
     }
-    src.push_str(&main_src);
     Ok(src)
 }
 

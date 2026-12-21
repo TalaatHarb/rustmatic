@@ -6,22 +6,28 @@ Legend: [x] implemented, [ ] planned. Checked items describe the supported subse
 - [x] `type` (variables, built-ins, user functions; command and function form)
 - [x] `exist` for variables, user functions and built-ins; `isvarname`; `who`/`whos`
 - [x] `class` (`double`, `char`, `function_handle`) and `isa` (including `numeric`/`float`)
-- [ ] `exist` for files, `which`
+- [x] `exist` for files and folders (2/7) and for `name.m` functions found lazily in the current directory or on the `addpath` search path
+- [ ] `which`
 - [x] Function handles (`@name`) and anonymous functions (`@(x) ...`) with value capture, Octave-style display, `feval`, `func2str`, `str2func`, `is_function_handle`; interpreter only (the transpiler rejects them)
 - [x] `arrayfun` with uniform outputs (multiple outputs supported), `bsxfun`, and operator functions (`plus`, `minus`, `times`, `mtimes`, `power`, `eq`, `and`, `not`, `transpose`, ...)
 - [x] `cellfun` (handles or function names such as `'isempty'`)/`structfun` and `arrayfun` with `'UniformOutput', false` (cell results) and `'ErrorHandler'`; interpreter only
 - [ ] Nested function handles to subfunctions
 - [x] `nargin` and `nargout` inside interpreter user functions; `varargin`/`varargout` in user functions and `varargin` in anonymous functions
-- [ ] `nargin`/`nargout` checks (`nargchk`, `narginchk`), `inputname`, `isargout`
+- [x] Argument checks `narginchk`, `nargoutchk`, `print_usage`, `inputname`, `nthargout`, `validateattributes`, `assert` (condition, message and tolerance forms)
+- [ ] `nargchk`, `isargout`
 - [x] `isequal` for numeric matrices and for cell arrays and structs (compared recursively, struct field order ignored; string values are compared as numeric character codes)
-- [ ] `eval`, `evalc`, `assert`, full type-aware `isequal` for strings
+- [x] `eval` (including the `eval(try, catch)` form and returned values), `evalc`, `evalin`, `assignin`, `keyboard` (prints a message, no debugger); interpreter only
+- [x] Error handling: `error(id, fmt, ...)` and `error(struct)`, `catch ME` binds a struct with `message`, `identifier` and `stack`, `MException`, `throw`, `rethrow`, `lasterr`, `lasterror`, `getReport`; there is no class system, so `class(ME)` is `'struct'`
+- [ ] Full type-aware `isequal` for strings, `containers.Map`, `inputParser`, `string` objects, classdef
 
 ## Types
-- [ ] logical type, integer types (`int8`..`uint64`), `single`
+- [x] Integer-type conversions emulated on doubles: `int8`..`uint64` round half away from zero and saturate (NaN becomes 0), `single` rounds to the nearest `f32`, `intmax`/`intmin`, `cast`, `idivide`, class-name arguments such as `zeros(2, 'int32')`; results stay doubles (`class(int8(3))` is `'double'`, `isinteger` is 0, `isfloat` is 1)
+- [ ] True logical type, integer types (`int8`..`uint64`) and `single` with integer arithmetic semantics, `typecast`
 - [x] complex numbers (`real`, `imag`, `conj`, `angle`, `isreal`)
 - [x] Additive core N-D real array storage, reshape and elementwise broadcasting (`DenseArray`); script integration remains planned
 - [x] 2-D cell arrays and struct arrays (interpreter only): `{}` literals, `c{i}`/`c(i)` indexing, comma-separated lists (`c{:}`, `[s.f]`), nested and growing assignment (`s.a.b = 1`, `s(2).x = 3`, `c{end+1} = v`), dynamic fields `s.(name)`, deletion, Octave-style display, `for` over cells, cell `case` labels, and the builtins `cell`, `iscell`, `iscellstr`, `isstruct`, `struct`, `fieldnames`, `numfields`, `isfield`, `rmfield`, `setfield`, `getfield`, `orderfields`, `struct2cell`, `cell2struct`, `num2cell`, `cell2mat`, `deal`; the transpiler rejects them
-- [ ] N-D cell and struct arrays, `cellslices` (registered name but not yet implemented)
+- [x] `mat2cell` and `cellslices` (interpreter only)
+- [ ] N-D cell and struct arrays
 - [ ] N-d arrays (`cat`, `permute`, `squeeze`)
 
 ## Elementwise math
@@ -33,7 +39,9 @@ Legend: [x] implemented, [ ] planned. Checked items describe the supported subse
 - [x] `asind`, `acosd`, `asecd`, `acscd`, `asec`, `acsc`, `asech`, `acsch`, `acoth`, `signbit`, `pow2`, `realpow`, `chop`, `flintmax`, `perms`, `rat` (string and `[n, d]` forms), `rats`; exact `tand` at odd multiples of 90 degrees
 - [x] Bit operations on non-negative integer doubles: `bitand`, `bitor`, `bitxor`, `bitshift`, `bitcmp`, `bitget`, `bitset`
 - [x] Real-order Bessel functions `besselj`, `bessely`, `besseli`, `besselk` (optional scaling flag and `ierr` output) and `airy` (k = 0..3) for real arguments; results that would be complex raise an error
-- [ ] Complex special-function results (including `besselh` and complex Bessel/Airy values), scaled `gammainc` variants, integer-typed bit operations
+- [x] `besselh` (Hankel functions, complex results; interpreter only)
+- [ ] Complex Bessel/Airy values for real-only functions, scaled `gammainc` variants, integer-typed bit operations
+- [x] `wrapTo180`, `wrapToPi`, `wrapTo360`, `wrapTo2Pi`, `sub2ind`, `ind2sub`, `factor`
 - [x] `cart2pol`, `pol2cart`, `cart2sph`, `sph2cart` for real 2-D numeric inputs
 
 ## Construction and manipulation
@@ -47,10 +55,11 @@ Legend: [x] implemented, [ ] planned. Checked items describe the supported subse
 - [x] `gradient` and `del2` with optional spacings
 - [ ] N-D grids, non-finite or complex `logspace`, N-D `cat`/`accumarray`; complex `toeplitz` and `hankel` and diagonal-conflict warnings
 - [ ] Complex matrix predicates and `bandwidth` string options
-- [x] Default sorted real numeric `unique`, `union`, `intersect`, `setdiff`, `setxor`, `ismember` (first two outputs of `unique` and `ismember`)
+- [x] Set operations following Octave 9: `unique` (`[u, i, j]`, `'rows'`, `'first'`, `'last'`, `'stable'`, `'sorted'`, `'legacy'`), `union`, `intersect`, `setdiff`, `setxor` (index outputs and options), `ismember` (`[tf, loc]`, `'rows'`), on numeric data, character sets and cell arrays of strings (also mixed); NaNs are distinct; `powerset`, `uniquetol` (`ByRows`, `DataScale`, `OutputAllIndices`). Default numeric forms (with index outputs) transpile; options, char/cellstr forms, `powerset` and `uniquetol` are interpreter only
+- [x] `sort` with `dim` and `'descend'`, `find(x, n[, 'last'])` and `[r, c, v] = find(x)`, `diff(x, n, dim)`, `fliplr`/`flipud`/`flip` on strings
 - [x] Real 2-D `sortrows` (including signed column selectors and row indices), `vec`, `vech`, and `blkdiag`
 - [x] Real 2-D `resize`, `shift`, `prepad`, and `postpad` with numeric padding and dimensions
-- [ ] Set-operation string options, rows, complex values, remaining index outputs, and optional `vec` dimension
+- [ ] Complex set operations and optional `vec` dimension
 
 ## Reductions and statistics
 - [x] `sum prod mean median std var min max any all cumsum cumprod cummax cummin diff trapz sumsq range`
@@ -58,6 +67,8 @@ Legend: [x] implemented, [ ] planned. Checked items describe the supported subse
 - [x] Real 2-D `mode` and `histc` (up to two outputs), and numeric-dimension `meansq`
 - [x] Real 2-D `quantile` and `prctile`, default interpolation method, numeric dimensions 1 and 2
 - [x] Real 2-D `skewness`, `kurtosis`, `moment` (types `c`/`a`/`r` and combinations), `iqr`, `statistics`
+- [x] Moving-window statistics `movmean`, `movsum`, `movmedian`, `movmax`, `movmin`, `movstd`, `movvar`, `movprod` (`Endpoints` `shrink`/`discard`/`fill`/numeric, `omitnan`), `normalize`, `rescale`, `histcounts` (bin counts, edges and normalizations); `'all'` for `sum`, `prod`, `max`, `min`, `mean` and similar reductions
+- [x] `rng` (seed, `'default'`, `'shuffle'`, saved state struct) and legacy `rand`/`randn`/`randi` with `'seed'`, `'state'` or `'twister'`; interpreter only
 - [ ] Remaining `mode`, `meansq`, `quantile` and `prctile` options, `dot` with dims, complex statistics and `cov` NaN-row options
 - [x] Probability distributions: `*pdf`, `*cdf`, `*inv` and `*rnd` families (beta, binomial, Cauchy, chi-square, discrete, empirical, exponential, F, gamma, geometric, hypergeometric, Laplace, logistic, lognormal, negative binomial, normal, Poisson, standard normal, t, discrete and continuous uniform, Weibull), `kolmogorov_smirnov_cdf`, `wienrnd`; scalar expansion of parameters, NaN for invalid parameters, draws use the shared deterministic `rand` generator
 - [x] Basic statistics `center`, `zscore`, `ranks`, `run_count`, `runlength`, `spearman`, `kendall`, `probit`, `logit`, `cloglog`, `table`, `bounds`, `mad`, `nchoosek` (including k-combinations of a vector)
@@ -88,16 +99,30 @@ Legend: [x] implemented, [ ] planned. Checked items describe the supported subse
 - [x] Character-row `strfind` (including overlaps), `strncmp`, `strncmpi`, `startsWith`, `endsWith`, and ASCII character classification (`isspace`, `isdigit`, `isalpha`, `isletter`, `isalnum`, `islower`, `isupper`, `isxdigit`, `isascii`, `iscntrl`, `isgraph`, `isprint`, `ispunct`); interpreter only
 - [x] String splitting and joining (`strsplit` with `CollapseDelimiters`/`DelimiterType`, `ostrsplit`, `strjoin`, `strtok`), regular expressions (`regexp`/`regexpi` with all outputs, selectors and `'once'`, `regexprep`, `regexptranslate`), `substr`, `index`, `rindex`, base conversion (`dec2bin`, `dec2hex`, `dec2base`, `bin2dec`, `hex2dec`, `base2dec`), `deblank`, `strjust`, `validatestring`, `do_string_escapes`, `undo_string_escapes`, `strvcat`, `cellstr`; interpreter only
 - [x] Cell-array forms of `strcmp`, `strcmpi`, `strncmp`, `strncmpi`, `upper`, `lower`, `strtrim`, `strrep`, `char`, `regexp`, `regexprep`, `deblank`
-- [ ] Multi-row character matrices (multi-row results such as `dec2bin` of a vector, `strvcat` and `char` of several strings are returned as column cell arrays of strings), locale-aware character classification, `fliplr` on strings
+- [x] `contains`, `newline`, `cstrcat`, `genvarname`, `fliplr`/`flipud`/`flip` on strings, `mat2str(x, n)`, `num2str` of matrices with Octave column layout; interpreter only
+- [ ] Multi-row character matrices (multi-row results such as `dec2bin` of a vector, `strvcat` and `char` of several strings are returned as column cell arrays of strings), locale-aware character classification, `string` objects
 
 ## I/O and system
 - [x] `disp printf fprintf puts input error warning tic toc time`
-- [ ] `fopen`, `fgetl`, `fread`, `fwrite`, `save`, `load`, `exist` for files, `datestr`, `clock`, `cputime`, `getenv`
+- [x] File handles: `fopen`, `fclose`, `fgetl`, `fgets`, `fskipl`, `feof`, `frewind`, `fseek`, `ftell`, `fflush`, `SEEK_SET`/`SEEK_CUR`/`SEEK_END`, `stdin`, `freport`, `fread`/`fwrite` (precisions, skip, sizes; `'*char'` returns a row string), `fprintf`/`fputs`/`fdisp` to files, `fscanf`, `sscanf`, `textscan` (basic `%f`/`%d`/`%s`), `textread`, `strread`, `fileread`, `importdata`
+- [x] `save`/`load` in command and function syntax (`-ascii`, `-double`, `-tabs`, `-append`, `-struct`, wildcards, `S = load(...)`) using the Octave text format; `dlmread`, `dlmwrite`, `csvread`, `csvwrite`
+- [x] File system: `exist` for files/folders, `isfile`, `isfolder`, `isdir`, `is_absolute_filename`, `make_absolute_filename`, `dir`, `ls`, `glob`, `pwd`, `cd`, `mkdir`, `rmdir`, `delete`, `unlink`, `copyfile`, `movefile`, `rename`, `tempdir`, `tempname`, `fullfile`, `fileparts`, `filesep`, `pathsep`
+- [x] Environment and system: `getenv`, `setenv`, `putenv`, `unsetenv` (interpreter-local), `computer`, `ispc`, `isunix`, `ismac`, `nproc`, `getpid`, `version`, `OCTAVE_VERSION`
+- [x] Search path: `addpath`, `rmpath`, `path`, `genpath`, `run`, `source`; unknown names are resolved lazily from `name.m` in the current directory, then the path
+- [x] Dates and times (UTC): `clock`, `cputime`, `date`, `now`, `datenum`, `datevec`, `datestr`, `weekday`, `etime`, `calendar`, `eomday`, `is_leap_year`, `addtodate`
+- [ ] Binary MAT-file and HDF5 `save`/`load`, `textscan` format details beyond `%f`/`%d`/`%s`, `which`, local time zones, `system`/`popen`
+- All file, file-system, environment and date-text functions are interpreter only; numeric date functions (`datenum`, `datevec`, `weekday`, `clock`, `etime`, ...) also transpile
 
 ## Plotting
 - [x] `plot scatter bar title xlabel ylabel legend grid hold print` (SVG)
 - [x] `subplot`, `xlim/ylim`
-- [ ] `hist`, `semilogx/y`, `loglog`, `errorbar`, `axis`, `surf`/`contour`
+- [x] Line family: `plot` (multiple series, line specs, `LineWidth`/`Color`/`LineStyle`/`Marker`/`MarkerSize`/`MarkerFaceColor`/`DisplayName`, complex data), `semilogx`, `semilogy`, `loglog`, `line`, `plot3`, `stairs`, `stem`, `area`, `fill`/`patch`, `errorbar`, `polar`, `quiver`, `scatter` (sizes and colours), `scatter3`, `fplot` (interpreter only)
+- [x] Bars and histograms: `bar`/`barh` (grouped, stacked, width), `hist` (`[nn, xx]` outputs), `histogram`, `pie`
+- [x] Surfaces and images: `imagesc`, `image`, `pcolor`, `surf`, `mesh`, `contour`, `contourf` (marching squares), `colorbar`, `colormap` (`viridis parula jet gray hot cool spring summer autumn winter bone copper hsv`), `caxis`/`clim`, `shading`, `view`
+- [x] Axes and annotation: `axis` variants, `xlim`/`ylim`/`zlim` (including queries), `xticks`/`yticks`/`zticks`, `xticklabels`/`yticklabels`, `title`, `xlabel`/`ylabel`/`zlabel`, `text`, `sgtitle`, `legend` options, `box`, `grid minor`, `hold`, `ishold`
+- [x] Figures: `figure(n)`, `clf`, `cla`, `close`, `gcf`, `gca`, `subplot`, `newplot`, `drawnow`, `refresh`, `print`/`saveas` (SVG only)
+- [ ] Raster/PDF output, graphics handle properties (`set`/`get`), interactive windows, command syntax beyond `hold`/`grid`/`axis`/`close`, statistical and sparse plots (`qqplot`, `spy`, `triplot`, ...)
+- Numeric plot calls transpile; `fplot` and handle-based calls are interpreter only. See `rustmatic-examples/scripts/plot_gallery.m`
 
 ## Polynomials, interpolation and numerics
 - [x] Real polynomial `polyval` (two arguments), `polyder` (one polynomial or a product), `polyint` (optional integration constant), `compan`, and full vector `conv`
@@ -106,7 +131,9 @@ Legend: [x] implemented, [ ] planned. Checked items describe the supported subse
 - [x] One-output real `polyfit` with finite vectors and degree less than the sample count; three-input linear `interp1` with distinct finite sample points
 - [x] `roots` (complex roots in the interpreter), `poly`, `mpoles`, `polygcd`, `residue` (both directions), full `conv2` (including separable form) and 2-D `convn`, `padecoef`
 - [x] Piecewise polynomials `mkpp`, `unmkpp`, `ppval`, `ppder`, `ppint` (pp structs in the interpreter), not-a-knot/complete `spline` and `pchip` (pp output with two arguments), `interp1(y, xi)` and `interp1(x, y, xi, extrapval)`, linear `interp2`, `interpft`
-- [ ] `interp1` method strings from scripts (core API only), `interp2` methods other than linear, `interp3`, `interpn`, `splinefit`, `ppjumps`, `polyeig`, `polyout`, `conv2` shape strings from scripts, complex polynomial operations
+- [x] `interp1` method strings (`'nearest'`, `'previous'`, `'next'`, `'linear'`, `'pchip'`, `'cubic'`, `'spline'`) and `'extrap'` from scripts
+- [x] `polyeig` (polynomial eigenvalue problems, complex eigenvalues, `[V, z]`; interpreter only); `poly` of complex-conjugate roots returns a real polynomial
+- [ ] `interp2` methods other than linear, `interp3`, `interpn`, `splinefit`, `ppjumps`, `polyout`, `conv2` shape strings from scripts, complex polynomial operations
 
 ## Computational geometry (2-D)
 - [x] `convhull`, `convhulln`, `delaunay`, `delaunayn`, `voronoi`, `tsearch`, `tsearchn`, `dsearch`, `dsearchn`, `griddata` (`linear`/`nearest`), `inpolygon`, using exact adaptive predicates
@@ -117,7 +144,7 @@ Legend: [x] implemented, [ ] planned. Checked items describe the supported subse
 - [x] `sqp` with function-handle objective and constraints (damped BFGS with an L1 merit function); interpreter only
 
 ## Functionals (function-handle driven; interpreter only)
-- [x] `fzero` (Alefeld-Potra-Shi), `fminbnd` (Brent), `fminsearch` (Nelder-Mead), `fminunc` (BFGS), `fsolve` (Levenberg-Marquardt) with `[x, fval, exitflag]`, and `lsqnonneg`
+- [x] `fzero` (Alefeld-Potra-Shi), `fminbnd` (Brent), `fminsearch` (Nelder-Mead), `fminunc` (BFGS), `fsolve` (Levenberg-Marquardt) with `[x, fval, exitflag, output]` (`output` struct with iteration and evaluation counts), and `lsqnonneg`
 - [x] `quad`, `quadgk` (infinite limits, waypoints), `quadl`, `quadv`, `integral` (`AbsTol`/`RelTol`/`Waypoints`), `dblquad`, `triplequad`, `integral2`
 - [x] `ode45` (Dormand-Prince) and `ode23` (Bogacki-Shampine) with `[t, y]` output and dense interpolation for multi-point `tspan`
 - [x] `optimset`/`optimget` and `odeset`/`odeget` option structs; `TolX`, `TolFun`, `MaxIter`, `MaxFunEvals` honoured by `fzero`, `fminbnd`, `fminsearch`, `fminunc`, `fsolve`, and `RelTol`, `AbsTol`, `InitialStep`, `MaxStep`, `Refine` by `ode45`/`ode23`
@@ -212,7 +239,7 @@ true sparse storage (the sparse API is dense-backed).
   [`erf`](https://octave.sourceforge.io/octave/function/erf.html), [`erfc`](https://octave.sourceforge.io/octave/function/erfc.html), [`erfcx`](https://octave.sourceforge.io/octave/function/erfcx.html), [`erfi`](https://octave.sourceforge.io/octave/function/erfi.html),
   [`erfinv`](https://octave.sourceforge.io/octave/function/erfinv.html), [`erfcinv`](https://octave.sourceforge.io/octave/function/erfcinv.html), [`expint`](https://octave.sourceforge.io/octave/function/expint.html), [`gamma`](https://octave.sourceforge.io/octave/function/gamma.html),
   [`gammainc`](https://octave.sourceforge.io/octave/function/gammainc.html), [`legendre`](https://octave.sourceforge.io/octave/function/legendre.html), [`lgamma`](https://octave.sourceforge.io/octave/function/lgamma.html), [`psi`](https://octave.sourceforge.io/octave/function/psi.html).
-  _Remaining: `commutation_matrix`, `duplication_matrix`; Bessel and Airy functions return real results only and `besselh` is unsupported._
+  _Remaining: `commutation_matrix`, `duplication_matrix`; Bessel and Airy functions return real results only (`besselh` returns complex values in the interpreter)._
 
 - [x] **Rational Approximations**
   [`rat`](https://octave.sourceforge.io/octave/function/rat.html), [`rats`](https://octave.sourceforge.io/octave/function/rats.html).
@@ -377,16 +404,17 @@ true sparse storage (the sparse API is dense-backed).
 - [x] **Set Operations: General**
   [`unique`](https://octave.sourceforge.io/octave/function/unique.html).
 
-- [ ] **Set Operations**
+- [x] **Set Operations**
   [`intersect`](https://octave.sourceforge.io/octave/function/intersect.html), [`union`](https://octave.sourceforge.io/octave/function/union.html), [`setdiff`](https://octave.sourceforge.io/octave/function/setdiff.html), [`setxor`](https://octave.sourceforge.io/octave/function/setxor.html),
   [`ismember`](https://octave.sourceforge.io/octave/function/ismember.html), [`powerset`](https://octave.sourceforge.io/octave/function/powerset.html).
+  _Options, character and cellstr forms and `powerset` are interpreter only._
 
 - [x] **Evaluating Polynomials**
   [`polyval`](https://octave.sourceforge.io/octave/function/polyval.html), [`polyvalm`](https://octave.sourceforge.io/octave/function/polyvalm.html).
 
-- [ ] **Finding Roots**
+- [x] **Finding Roots**
   [`roots`](https://octave.sourceforge.io/octave/function/roots.html), [`polyeig`](https://octave.sourceforge.io/octave/function/polyeig.html), [`compan`](https://octave.sourceforge.io/octave/function/compan.html), [`mpoles`](https://octave.sourceforge.io/octave/function/mpoles.html).
-  _Remaining: `polyeig`._
+  _`polyeig` is interpreter only._
 
 - [x] **Products of Polynomials**
   [`conv`](https://octave.sourceforge.io/octave/function/conv.html), [`convn`](https://octave.sourceforge.io/octave/function/convn.html), [`deconv`](https://octave.sourceforge.io/octave/function/deconv.html), [`conv2`](https://octave.sourceforge.io/octave/function/conv2.html),

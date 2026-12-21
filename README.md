@@ -128,26 +128,35 @@ Rules of thumb:
 - Full function reference: [docs/FUNCTIONS.md](docs/FUNCTIONS.md).
 
 - I/O: `disp`, `printf`, `fprintf`, `sprintf`, `input`, `num2str`, `mat2str`, `error`, `warning`; auto-display of unsuppressed expressions in Octave format.
-- Control flow: `if/elseif/else`, `while`, `do ... until`, `for`, `switch`, `break/continue/return`, `try/catch`, user functions (also in sibling `.m` files), `+=`, `x++`.
+- Files and system: file handles (`fopen fclose fgetl fgets fread fwrite fseek ftell feof`, `fprintf` to files, `fscanf sscanf textscan textread fileread importdata`), `save`/`load` (command and function syntax, Octave text format only), `dlmread dlmwrite csvread csvwrite`, file-system functions (`exist` for files, `isfile isfolder dir ls pwd cd mkdir delete copyfile movefile fullfile fileparts tempdir`), `getenv`/`setenv` (interpreter-local), `computer ispc version`, and dates (`clock now datenum datevec datestr weekday etime calendar addtodate`, UTC). Interpreter only, apart from the numeric date functions.
+- Search path: `addpath`, `rmpath`, `path`, `genpath`, `run`, `source`; an unknown name `f` is loaded lazily from `f.m` in the current directory, then from the path.
+- Control flow: `if/elseif/else`, `while`, `do ... until`, `for`, `switch`, `break/continue/return`, `try/catch` (`catch ME` gives a struct with `message`, `identifier`, `stack`), user functions (also in sibling `.m` files), `+=`, `x++`.
+- Evaluation and errors: `eval` (with a catch string), `evalc`, `evalin`, `assignin`, `error(id, fmt, ...)`, `MException`, `throw`, `rethrow`, `lasterr`, `assert`, `validateattributes`, `narginchk`, `inputname`, `nthargout`, `rng`. Interpreter only.
 - Complex numbers: literals `3+4i`, `i`/`j`, `complex real imag conj abs angle`, complex arithmetic (`+ - * / .^ '` and `.'`), `exp log sqrt` (negative reals give complex results), indexing, concatenation and display; results narrow to real when every imaginary part is zero. Not supported by the transpiler.
 - Linear algebra (real and complex): `eig` (`[V,D] = eig(A)`), `lu`, `qr` (`qr(A,0)` economy), `chol` (`[R,p] = chol(A)`), `svd` (`[U,S,V] = svd(A)`), `rank pinv null orth expm cond det inv`, complex `\` `/` and matrix powers (`A^-1`, `A^0.5`).
 - Signal processing: `fft(x[, n])`, `ifft(x[, n])` (complex results as in Octave), `fftfreq rfftfreq timevec fftshift ifftshift nextpow2`.
 - Function handles: `@sin`, anonymous functions `@(x) x.^2 + a` (capturing `a`), `feval`, `func2str`, `str2func`, `arrayfun`, `bsxfun`, `accumarray(..., @fn)`; functionals `fzero fminbnd fminsearch fminunc fsolve`, `quad quadgk quadl quadv integral dblquad triplequad integral2`, `ode45 ode23`. Interpreter only.
 - Cell arrays and structs: `{}` literals, `c{i}`/`c(i)` indexing, comma-separated lists (`c{:}`, `[s.f]`), nested assignment (`s.a.b = 1`, `s(2).x = 3`, `c{end+1} = v`), dynamic fields `s.(name)`, `varargin`/`varargout`, `struct fieldnames isfield rmfield cellfun structfun num2cell cell2mat deal`, and `optimset`/`odeset` option structs for the functionals. Interpreter only.
 - Strings: `strsplit strjoin strtok regexp regexpi regexprep`, `dec2bin dec2hex bin2dec hex2dec`, `validatestring`, and cell forms of `strcmp upper lower strtrim strrep`. Multi-row character results are returned as column cell arrays of strings.
-- Plotting extras: `subplot(r, c, k)`, `xlim`/`ylim`, and several series per graph (`plot(x, y1, 'r', x, y2, 'b')` or `hold on`).
-- Math: arithmetic with broadcasting, `* / \ ^` matrix ops, elementwise ops, comparisons, logic, `zeros ones eye rand linspace magic`, `size reshape repmat diag`, `sum prod mean median std var min max sort find cumsum`, `det inv trace norm dot cross`, rounding, `mod`, `gcd`, `lcm`, `factorial`, ...
-- Trigonometry: `sin cos tan asin acos atan atan2 sinh cosh tanh`, `pi`.
-- Plotting: `plot scatter bar title xlabel ylabel legend grid hold`, saved as SVG via `print('x.svg')` (or automatically at the end of a CLI run).
+- Plotting: line plots (`plot semilogx semilogy loglog line plot3 stairs stem area fill errorbar polar quiver scatter scatter3 fplot`), bars and histograms (`bar barh hist histogram pie`), surfaces and images (`imagesc pcolor surf mesh contour contourf colorbar colormap caxis view`), annotation (`title xlabel ylabel zlabel text sgtitle legend grid box axis xticks xlim`), and figure management (`figure(n) subplot hold clf cla close gcf gca`); several series per graph (`plot(x, y1, 'r', x, y2, 'b')` or `hold on`). Output is SVG only, via `print('x.svg')`/`saveas` or automatically at the end of a CLI run. See `rustmatic-examples/scripts/plot_gallery.m`.
+- Sets and roots: `unique union intersect setdiff setxor ismember` with index outputs and `'rows'`/`'stable'`/`'legacy'` options on numbers, characters and cell arrays of strings, `powerset`, `uniquetol`, `polyeig`; solver output structs from `fzero fminbnd fminsearch fminunc fsolve`.
+- Math: arithmetic with broadcasting, `* / \ ^` matrix ops, elementwise ops, comparisons, logic, `zeros ones eye rand linspace magic`, `size reshape repmat diag`, `sum prod mean median std var min max sort find cumsum` (with `'all'`, `'descend'` and `dim` forms), moving statistics (`movmean movsum movmedian movstd ...`), `normalize rescale histcounts`, `det inv trace norm dot cross`, rounding (`round(x, n)`), `mod`, `gcd`, `lcm`, `factorial`, `factor`, `sub2ind ind2sub`, integer conversions (`int8`..`uint64`, `intmax`, `cast`, `idivide`), ...
+- Trigonometry: `sin cos tan asin acos atan atan2 sinh cosh tanh`, `pi`, `wrapTo180 wrapToPi`.
 
 ## Known limitations
 
 There are no N-D arrays, multi-row character arrays, or separate
-integer types. There is no separate logical type: 0/1 arrays whose length matches
-the indexed extent act as masks. Complex numbers are supported by the interpreter,
+integer types. Integer types are emulated: `int8`..`uint64` round and saturate but
+store doubles, so `class(int8(3))` is `'double'` and later arithmetic is ordinary
+double arithmetic; `single` only rounds to `f32` precision. There is no separate logical
+type: 0/1 arrays whose length matches the indexed extent act as masks. `save`/`load`
+read and write only the Octave text format (no binary MAT or HDF5 files), and plots
+are written only as SVG. `containers.Map`, `inputParser`, `string` objects, classdef
+classes and `typecast` are not supported. Complex numbers are supported by the interpreter,
 but not the transpiler. The transpiler is stricter than the interpreter: it supports
 only numeric variables, allows string literals only as arguments to I/O and plot
-calls, and rejects `try/catch`, string variables, cell arrays, structs, and function handles with a
+calls, and rejects `try/catch`, string variables, cell arrays, structs, function handles,
+and interpreter-only builtins (file and system I/O, `eval`, error objects, `rng`, ...) with a
 `transpile: ...` error.
 
 ## Releases

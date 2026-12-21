@@ -165,4 +165,10 @@ compile time (see above).
 ## Releases
 
 Pushing a tag named `v*` runs `.github/workflows/release.yml`, which publishes the
-platform binaries and `samples.zip` described above to a GitHub release.
+platform binaries and `samples.zip` described above to a GitHub release, and publishes the
+`rustmatic` and `rustmatic-script` crates to crates.io using trusted publishing.
+
+To release, bump `version` in the root `Cargo.toml` (both `[workspace.package]` and the
+`[workspace.dependencies]` entries) and push a matching tag, for example `v0.0.9`. The job
+fails if the tag and crate version differ, and skips crates whose version is already on
+crates.io.

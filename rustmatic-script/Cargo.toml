@@ -3,6 +3,13 @@ name = "rustmatic-script"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+readme.workspace = true
+description = "Interpreter and Rust transpiler for an Octave/MATLAB-style scripting language built on rustmatic"
+keywords = ["matlab", "octave", "interpreter", "transpiler", "scripting"]
+categories = ["mathematics", "science", "compilers", "command-line-utilities"]
 
 [dependencies]
 rustmatic = { workspace = true }

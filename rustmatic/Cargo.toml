@@ -3,6 +3,13 @@ name = "rustmatic"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+readme.workspace = true
+description = "Octave/MATLAB-style numeric core for Rust: matrices, linear algebra, FFT, statistics and plotting on ndarray"
+keywords = ["matlab", "octave", "matrix", "linear-algebra", "numerics"]
+categories = ["mathematics", "science"]
 
 [dependencies]
 ndarray = "0.17"

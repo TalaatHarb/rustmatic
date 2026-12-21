@@ -121,4 +121,6 @@ There is no dedicated repository lint configuration or lint script. Release buil
   standalone `rustmatic` backend, and strings, complex numbers, try/catch, cells, structs,
   function handles, I/O and other interpreter features use the dynamic backend.
 - Tag pushes matching `v*` trigger `.github/workflows/release.yml`, publishing the script CLI
-  and editor binaries for Linux, Windows, and macOS plus the bundled samples archive.
+  and editor binaries for Linux, Windows, and macOS plus the bundled samples archive, and
+  publishing `rustmatic` and `rustmatic-script` to crates.io (trusted publishing). The tag
+  must match the workspace version; `rustmatic-editor` and `rustmatic-examples` are `publish = false`.

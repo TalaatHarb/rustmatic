@@ -90,17 +90,21 @@ There is no dedicated repository lint configuration or lint script. Release buil
   `*_BUILTINS` constant used by `exist`. Unknown names are looked up lazily as `name.m`
   in the current directory and the `addpath` search path. Complex support is implemented separately and narrows to a real
   matrix when its imaginary parts are zero.
-- The transpiler is hybrid and must behave exactly like the interpreter. `transpile_numeric`
+- The transpiler is hybrid and aims to behave like the interpreter. `transpile_numeric`
   emits plain `rustmatic` code for numeric-only scripts and must reject (never mistranslate)
   anything whose behavior could differ from the interpreter; `transpile` then falls back to
   `transpile_dynamic` (`transpile_dynamic.rs`), which compiles statements, control flow and
   function bodies to Rust on top of `rustmatic_script::runtime` (`interp_runtime.rs`), so
-  generated programs also depend on `rustmatic-script`. Only syntax errors are rejected.
+  generated programs also depend on `rustmatic-script`. Only syntax errors are rejected,
+  but generated programs can still differ; see `TRANSPILER_GAPS.md`.
 - `tests/transpile_parity.rs` compiles every case in `tests/parity/*.m` and every bundled
   example, runs it, and compares stdout, stderr and exit code with `rustmatic-script run`.
 
 ## Repository conventions
 
+- For every new development, review and update `README.md`, `ROADMAP.md`, and
+  `TRANSPILER_GAPS.md` as needed to reflect current feature and parity status. Record
+  confirmed interpreter/transpiler gaps and add focused parity coverage when fixing them.
 - Implement numerical behavior in `rustmatic` first. The interpreter and transpiler should
   reuse core helpers and builtin dispatch instead of duplicating numeric algorithms.
 - New builtin implementations start in `rustmatic/src/builtin.rs`; interpreter-only I/O or
@@ -140,9 +144,10 @@ There is no dedicated repository lint configuration or lint script. Release buil
   strings). 0/1 matrices act as masks by context. Function handles and anonymous functions are
   implemented in `interp_functional.rs`; callback-driven numerics (`fzero`, `quad`, `ode45`,
   ...) take Rust closures in the core.
-- The transpiler supports everything the interpreter supports: numeric-only scripts use the
-  standalone `rustmatic` backend, and strings, complex numbers, try/catch, cells, structs,
-  function handles, I/O and other interpreter features use the dynamic backend.
+- The transpiler aims to support the interpreter: eligible scripts use the standalone
+  `rustmatic` backend; strings, complex numbers, try/catch, cells, structs, function handles,
+  I/O and other interpreter features can use the dynamic backend. See `TRANSPILER_GAPS.md`
+  for confirmed differences.
 - Tag pushes matching `v*` trigger `.github/workflows/release.yml`, publishing the script CLI
   and editor binaries for Linux, Windows, and macOS plus the bundled samples archive, and
   publishing `rustmatic` and `rustmatic-script` to crates.io (trusted publishing). The tag

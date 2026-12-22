@@ -66,6 +66,33 @@ fn other_scripts_fall_back_to_the_dynamic_backend() {
 }
 
 #[test]
+fn unsafe_variable_state_and_name_collisions_use_dynamic_backend() {
+    for src in [
+        "if false, x = 1; end; disp(x)",
+        "disp(x); x = 1;",
+        "for k = [], end; disp(k)",
+        "function y = f(x)\n if x, y = 1; end\nend\ndisp(f(0))",
+        "loop = 1; loop_ = 2; disp(loop + loop_)",
+        "__range1 = 1; for k = 1:2, disp(__range1); end",
+        "function y = f(x), y = x + 1; end\nf_f = 3; disp(f(1)); disp(f_f)",
+    ] {
+        assert!(transpile_numeric(src).is_err(), "{src}");
+        assert!(transpile(src).unwrap().contains("rustmatic_script::runtime"), "{src}");
+    }
+}
+
+#[test]
+fn safe_control_flow_remains_numeric() {
+    for src in [
+        "i = 0; do, i = i + 1; if i == 1, continue; end; until i >= 1; disp(i)",
+        "switch [1 2], case 1, disp(1), otherwise, disp(2), end",
+        "if true, x = 1; else, x = 2; end; disp(x)",
+    ] {
+        assert!(transpile_numeric(src).is_ok(), "{src}");
+    }
+}
+
+#[test]
 fn syntax_errors_are_reported() {
     assert!(transpile("x = 1 +").unwrap_err().message.contains("parse"));
 }

@@ -217,3 +217,64 @@ x = [1 1; 1 2; 1 3] \ [1; 2; 2];
 printf('%.4f\n', x);
 y = [1 2; 2 4; 3 6] \ [1; 2; 3];
 printf('%.4f\n', y);
+%%%% case regression_parity_do_continue
+i = 0;
+do
+  i = i + 1;
+  if i == 1, continue; end
+until i >= 1
+disp(i)
+%%%% case regression_parity_nested_continue
+i = 0; s = 0;
+do
+  i = i + 1;
+  for j = 1:3
+    if j == 2, continue; end
+    s = s + j;
+  end
+  if i == 1, continue; end
+until i >= 1
+disp([i s])
+%%%% case regression_parity_do_break
+i = 0;
+do
+  i = i + 1;
+  if i == 2, break; end
+until i >= 3
+disp(i)
+%%%% case regression_parity_identifier_collision
+loop = 1; loop_ = 2;
+disp(loop); disp(loop_)
+%%%% case regression_parity_generated_identifier
+__range1 = 7;
+for k = 1:2, disp(__range1); end
+%%%% case regression_parity_function_identifier
+function y = f(x), y = x + 1; end
+f_f = 3; disp(f(1)); disp(f_f)
+%%%% case regression_parity_undefined_conditional
+if false, x = 1; end
+disp(x)
+%%%% case regression_parity_undefined_read_before_assign
+disp(x)
+x = 1;
+%%%% case regression_parity_undefined_empty_for
+for k = [], end
+disp(k)
+%%%% case regression_parity_undefined_function_output
+function y = f(x)
+  if x, y = 1; end
+end
+disp(f(0))
+%%%% case regression_parity_initialized_branches
+if true, x = 1; else, x = 2; end
+disp(x)
+%%%% case regression_parity_switch_nonscalar
+switch [1 2]
+case 1, disp(1)
+otherwise, disp(2)
+end
+switch 1
+case [1 2], disp(3)
+case 1, disp(4)
+otherwise, disp(5)
+end

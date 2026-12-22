@@ -23,9 +23,11 @@ here is not implemented yet.
   reductions use the first non-singleton dimension, so vectors reduce to a scalar.
 - **Call forms.** `[a, b] = f(x[, opt])`: square brackets inside a call mark optional
   arguments; multiple outputs are only computed when requested.
-- **Transpiler column.** Every function transpiles: `rustmatic-script transpile` accepts any
-  script the interpreter runs and the generated program behaves identically. The column
-  records which backend is used. `Yes` means numeric calls can be emitted by the standalone
+- **Transpiler column.** `rustmatic-script transpile` falls back to a dynamic backend when
+  the standalone backend rejects a script, but matching interpreter behavior is a goal, not
+  a guarantee; see [known gaps](../TRANSPILER_GAPS.md). The column describes historical
+  numeric-backend support and may not reflect current backend selection or verified parity
+  for every call. `Yes` indicates numeric calls intended for the standalone
   numeric backend (dispatched through the core `builtin::call`, depending only on
   `rustmatic`). `No`, `Partial` and *No (runtime)* mean the call (or the noted forms, such as
   string options like `gammainc(x, a, 'upper')`, complex values, strings, cells, structs,
@@ -801,7 +803,7 @@ Polynomials are row vectors of coefficients, highest power first.
 | `polyreduce` | `polyreduce(p)` | Removes leading zeros. | | Yes |
 | `polyaffine` | `polyaffine(p, [mu1 mu2])` | Coefficients of `p((x - mu1)/mu2)`. | | Yes |
 | `interp1` | `interp1(x, y, xi[, method][, extrap])`, `interp1(y, xi)` | Interpolation; `y` may be a matrix with one row per sample (columns interpolated). `interp1(y, xi)` uses `x = 1:n`. Methods `'linear'` (default), `'nearest'`, `'previous'`, `'next'`, `'pchip'`, `'cubic'`, `'spline'`. Points outside `[min(x), max(x)]` give NaN, the value `extrap`, or are extrapolated with `'extrap'`. | | Yes (no method strings) |
-| `roots` | `r = roots(p)` | Roots of p(x) = 0 as the eigenvalues of the companion matrix; trailing zero coefficients give roots at 0. | The interpreter returns complex roots (e.g. `roots([1 0 1])` is ±i); transpiled code errors when a root is complex. | Yes (real roots) |
+| `roots` | `r = roots(p)` | Roots of p(x) = 0 as the eigenvalues of the companion matrix; trailing zero coefficients give roots at 0. | Returns complex roots when needed (e.g. `roots([1 0 1])` is ±i). | Dynamic backend |
 | `polyeig` | `z = polyeig(C0, C1, ..., Cl)`, `[V, z] = polyeig(...)` | Solves the polynomial eigenvalue problem (C0 + C1·λ + … + Cl·λˡ)v = 0 through the companion linearization; `z` are the (complex) eigenvalues and `V` the eigenvectors as columns. | Eigenvectors are scaled so their largest-magnitude entry is 1; a singular `Cl` gives `Inf` eigenvalues. | No |
 | `poly` | `poly(A)`, `poly(r)` | Characteristic polynomial det(xI − A) of a square matrix, or the monic polynomial ∏(x − rⱼ) with roots `r`. | Complex-conjugate root pairs give a real polynomial (`poly([1+2i 1-2i])` is `[1 -2 5]`). | Yes (real) |
 | `mpoles` | `[m, idx] = mpoles(p[, tol[, reorder]])` | Multiplicity of each pole: poles within relative distance `tol` (default 0.001) form one group; `p(idx)` lists groups contiguously. | `reorder` (default true) sorts by descending magnitude. | Yes |

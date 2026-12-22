@@ -2,6 +2,13 @@
 
 Legend: [x] implemented, [ ] planned. Checked items describe the supported subset, not full Octave compatibility. Optimizations are deliberately deferred.
 
+The transpiler has a standalone numeric backend and a dynamic backend using the
+interpreter runtime. Features noted below as using the dynamic backend are not
+interpreter-only. Known behavioral differences are tracked in
+[TRANSPILER_GAPS.md](TRANSPILER_GAPS.md); parity is a goal, not a guarantee.
+The numeric backend falls back for potentially undefined variables and names
+that may collide in generated Rust.
+
 ## Language / introspection
 - [x] `type` (variables, built-ins, user functions; command and function form)
 - [x] `exist` for variables, user functions and built-ins; `isvarname`; `who`/`whos`
@@ -10,13 +17,13 @@ Legend: [x] implemented, [ ] planned. Checked items describe the supported subse
 - [ ] `which`
 - [x] Function handles (`@name`) and anonymous functions (`@(x) ...`) with value capture, Octave-style display, `feval`, `func2str`, `str2func`, `is_function_handle`; transpiled through the dynamic backend
 - [x] `arrayfun` with uniform outputs (multiple outputs supported), `bsxfun`, and operator functions (`plus`, `minus`, `times`, `mtimes`, `power`, `eq`, `and`, `not`, `transpose`, ...)
-- [x] `cellfun` (handles or function names such as `'isempty'`)/`structfun` and `arrayfun` with `'UniformOutput', false` (cell results) and `'ErrorHandler'`; interpreter only
+- [x] `cellfun` (handles or function names such as `'isempty'`)/`structfun` and `arrayfun` with `'UniformOutput', false` (cell results) and `'ErrorHandler'`; dynamic backend
 - [ ] Nested function handles to subfunctions
 - [x] `nargin` and `nargout` inside interpreter user functions; `varargin`/`varargout` in user functions and `varargin` in anonymous functions
 - [x] Argument checks `narginchk`, `nargoutchk`, `print_usage`, `inputname`, `nthargout`, `validateattributes`, `assert` (condition, message and tolerance forms)
 - [ ] `nargchk`, `isargout`
 - [x] `isequal` for numeric matrices and for cell arrays and structs (compared recursively, struct field order ignored; string values are compared as numeric character codes)
-- [x] `eval` (including the `eval(try, catch)` form and returned values), `evalc`, `evalin`, `assignin`, `keyboard` (prints a message, no debugger); interpreter only
+- [x] `eval` (including the `eval(try, catch)` form and returned values), `evalc`, `evalin`, `assignin`, `keyboard` (prints a message, no debugger); dynamic backend
 - [x] Error handling: `error(id, fmt, ...)` and `error(struct)`, `catch ME` binds a struct with `message`, `identifier` and `stack`, `MException`, `throw`, `rethrow`, `lasterr`, `lasterror`, `getReport`; there is no class system, so `class(ME)` is `'struct'`
 - [ ] Full type-aware `isequal` for strings, `containers.Map`, `inputParser`, `string` objects, classdef
 
@@ -25,8 +32,8 @@ Legend: [x] implemented, [ ] planned. Checked items describe the supported subse
 - [ ] True logical type, integer types (`int8`..`uint64`) and `single` with integer arithmetic semantics, `typecast`
 - [x] complex numbers (`real`, `imag`, `conj`, `angle`, `isreal`)
 - [x] Additive core N-D real array storage, reshape and elementwise broadcasting (`DenseArray`); script integration remains planned
-- [x] 2-D cell arrays and struct arrays (interpreter only): `{}` literals, `c{i}`/`c(i)` indexing, comma-separated lists (`c{:}`, `[s.f]`), nested and growing assignment (`s.a.b = 1`, `s(2).x = 3`, `c{end+1} = v`), dynamic fields `s.(name)`, deletion, Octave-style display, `for` over cells, cell `case` labels, and the builtins `cell`, `iscell`, `iscellstr`, `isstruct`, `struct`, `fieldnames`, `numfields`, `isfield`, `rmfield`, `setfield`, `getfield`, `orderfields`, `struct2cell`, `cell2struct`, `num2cell`, `cell2mat`, `deal`; transpiled through the dynamic backend
-- [x] `mat2cell` and `cellslices` (interpreter only)
+- [x] 2-D cell arrays and struct arrays: `{}` literals, `c{i}`/`c(i)` indexing, comma-separated lists (`c{:}`, `[s.f]`), nested and growing assignment (`s.a.b = 1`, `s(2).x = 3`, `c{end+1} = v`), dynamic fields `s.(name)`, deletion, Octave-style display, `for` over cells, cell `case` labels, and the builtins `cell`, `iscell`, `iscellstr`, `isstruct`, `struct`, `fieldnames`, `numfields`, `isfield`, `rmfield`, `setfield`, `getfield`, `orderfields`, `struct2cell`, `cell2struct`, `num2cell`, `cell2mat`, `deal`; transpiled through the dynamic backend
+- [x] `mat2cell` and `cellslices` (dynamic backend)
 - [ ] N-D cell and struct arrays
 - [ ] N-d arrays (`cat`, `permute`, `squeeze`)
 
@@ -39,7 +46,7 @@ Legend: [x] implemented, [ ] planned. Checked items describe the supported subse
 - [x] `asind`, `acosd`, `asecd`, `acscd`, `asec`, `acsc`, `asech`, `acsch`, `acoth`, `signbit`, `pow2`, `realpow`, `chop`, `flintmax`, `perms`, `rat` (string and `[n, d]` forms), `rats`; exact `tand` at odd multiples of 90 degrees
 - [x] Bit operations on non-negative integer doubles: `bitand`, `bitor`, `bitxor`, `bitshift`, `bitcmp`, `bitget`, `bitset`
 - [x] Real-order Bessel functions `besselj`, `bessely`, `besseli`, `besselk` (optional scaling flag and `ierr` output) and `airy` (k = 0..3) for real arguments; results that would be complex raise an error
-- [x] `besselh` (Hankel functions, complex results; interpreter only)
+- [x] `besselh` (Hankel functions, complex results; dynamic backend)
 - [ ] Complex Bessel/Airy values for real-only functions, scaled `gammainc` variants, integer-typed bit operations
 - [x] `wrapTo180`, `wrapToPi`, `wrapTo360`, `wrapTo2Pi`, `sub2ind`, `ind2sub`, `factor`
 - [x] `cart2pol`, `pol2cart`, `cart2sph`, `sph2cart` for real 2-D numeric inputs
@@ -55,7 +62,7 @@ Legend: [x] implemented, [ ] planned. Checked items describe the supported subse
 - [x] `gradient` and `del2` with optional spacings
 - [ ] N-D grids, non-finite or complex `logspace`, N-D `cat`/`accumarray`; complex `toeplitz` and `hankel` and diagonal-conflict warnings
 - [ ] Complex matrix predicates and `bandwidth` string options
-- [x] Set operations following Octave 9: `unique` (`[u, i, j]`, `'rows'`, `'first'`, `'last'`, `'stable'`, `'sorted'`, `'legacy'`), `union`, `intersect`, `setdiff`, `setxor` (index outputs and options), `ismember` (`[tf, loc]`, `'rows'`), on numeric data, character sets and cell arrays of strings (also mixed); NaNs are distinct; `powerset`, `uniquetol` (`ByRows`, `DataScale`, `OutputAllIndices`). Default numeric forms (with index outputs) transpile; options, char/cellstr forms, `powerset` and `uniquetol` are interpreter only
+- [x] Set operations following Octave 9: `unique` (`[u, i, j]`, `'rows'`, `'first'`, `'last'`, `'stable'`, `'sorted'`, `'legacy'`), `union`, `intersect`, `setdiff`, `setxor` (index outputs and options), `ismember` (`[tf, loc]`, `'rows'`), on numeric data, character sets and cell arrays of strings (also mixed); NaNs are distinct; `powerset`, `uniquetol` (`ByRows`, `DataScale`, `OutputAllIndices`). Options, char/cellstr forms, `powerset` and `uniquetol` use the dynamic backend
 - [x] `sort` with `dim` and `'descend'`, `find(x, n[, 'last'])` and `[r, c, v] = find(x)`, `diff(x, n, dim)`, `fliplr`/`flipud`/`flip` on strings
 - [x] Real 2-D `sortrows` (including signed column selectors and row indices), `vec`, `vech`, and `blkdiag`
 - [x] Real 2-D `resize`, `shift`, `prepad`, and `postpad` with numeric padding and dimensions
@@ -68,7 +75,7 @@ Legend: [x] implemented, [ ] planned. Checked items describe the supported subse
 - [x] Real 2-D `quantile` and `prctile`, default interpolation method, numeric dimensions 1 and 2
 - [x] Real 2-D `skewness`, `kurtosis`, `moment` (types `c`/`a`/`r` and combinations), `iqr`, `statistics`
 - [x] Moving-window statistics `movmean`, `movsum`, `movmedian`, `movmax`, `movmin`, `movstd`, `movvar`, `movprod` (`Endpoints` `shrink`/`discard`/`fill`/numeric, `omitnan`), `normalize`, `rescale`, `histcounts` (bin counts, edges and normalizations); `'all'` for `sum`, `prod`, `max`, `min`, `mean` and similar reductions
-- [x] `rng` (seed, `'default'`, `'shuffle'`, saved state struct) and legacy `rand`/`randn`/`randi` with `'seed'`, `'state'` or `'twister'`; interpreter only
+- [x] `rng` (seed, `'default'`, `'shuffle'`, saved state struct) and legacy `rand`/`randn`/`randi` with `'seed'`, `'state'` or `'twister'`; dynamic backend
 - [ ] Remaining `mode`, `meansq`, `quantile` and `prctile` options, `dot` with dims, complex statistics and `cov` NaN-row options
 - [x] Probability distributions: `*pdf`, `*cdf`, `*inv` and `*rnd` families (beta, binomial, Cauchy, chi-square, discrete, empirical, exponential, F, gamma, geometric, hypergeometric, Laplace, logistic, lognormal, negative binomial, normal, Poisson, standard normal, t, discrete and continuous uniform, Weibull), `kolmogorov_smirnov_cdf`, `wienrnd`; scalar expansion of parameters, NaN for invalid parameters, draws use the shared deterministic `rand` generator
 - [x] Basic statistics `center`, `zscore`, `ranks`, `run_count`, `runlength`, `spearman`, `kendall`, `probit`, `logit`, `cloglog`, `table`, `bounds`, `mad`, `nchoosek` (including k-combinations of a vector)
@@ -96,10 +103,10 @@ Legend: [x] implemented, [ ] planned. Checked items describe the supported subse
 
 ## Strings
 - [x] `num2str int2str mat2str sprintf str2double strcmp strcmpi strcat strrep strtrim upper lower blanks`
-- [x] Character-row `strfind` (including overlaps), `strncmp`, `strncmpi`, `startsWith`, `endsWith`, and ASCII character classification (`isspace`, `isdigit`, `isalpha`, `isletter`, `isalnum`, `islower`, `isupper`, `isxdigit`, `isascii`, `iscntrl`, `isgraph`, `isprint`, `ispunct`); interpreter only
-- [x] String splitting and joining (`strsplit` with `CollapseDelimiters`/`DelimiterType`, `ostrsplit`, `strjoin`, `strtok`), regular expressions (`regexp`/`regexpi` with all outputs, selectors and `'once'`, `regexprep`, `regexptranslate`), `substr`, `index`, `rindex`, base conversion (`dec2bin`, `dec2hex`, `dec2base`, `bin2dec`, `hex2dec`, `base2dec`), `deblank`, `strjust`, `validatestring`, `do_string_escapes`, `undo_string_escapes`, `strvcat`, `cellstr`; interpreter only
+- [x] Character-row `strfind` (including overlaps), `strncmp`, `strncmpi`, `startsWith`, `endsWith`, and ASCII character classification (`isspace`, `isdigit`, `isalpha`, `isletter`, `isalnum`, `islower`, `isupper`, `isxdigit`, `isascii`, `iscntrl`, `isgraph`, `isprint`, `ispunct`); dynamic backend
+- [x] String splitting and joining (`strsplit` with `CollapseDelimiters`/`DelimiterType`, `ostrsplit`, `strjoin`, `strtok`), regular expressions (`regexp`/`regexpi` with all outputs, selectors and `'once'`, `regexprep`, `regexptranslate`), `substr`, `index`, `rindex`, base conversion (`dec2bin`, `dec2hex`, `dec2base`, `bin2dec`, `hex2dec`, `base2dec`), `deblank`, `strjust`, `validatestring`, `do_string_escapes`, `undo_string_escapes`, `strvcat`, `cellstr`; dynamic backend
 - [x] Cell-array forms of `strcmp`, `strcmpi`, `strncmp`, `strncmpi`, `upper`, `lower`, `strtrim`, `strrep`, `char`, `regexp`, `regexprep`, `deblank`
-- [x] `contains`, `newline`, `cstrcat`, `genvarname`, `fliplr`/`flipud`/`flip` on strings, `mat2str(x, n)`, `num2str` of matrices with Octave column layout; interpreter only
+- [x] `contains`, `newline`, `cstrcat`, `genvarname`, `fliplr`/`flipud`/`flip` on strings, `mat2str(x, n)`, `num2str` of matrices with Octave column layout; dynamic backend
 - [ ] Multi-row character matrices (multi-row results such as `dec2bin` of a vector, `strvcat` and `char` of several strings are returned as column cell arrays of strings), locale-aware character classification, `string` objects
 
 ## I/O and system
@@ -111,28 +118,28 @@ Legend: [x] implemented, [ ] planned. Checked items describe the supported subse
 - [x] Search path: `addpath`, `rmpath`, `path`, `genpath`, `run`, `source`; unknown names are resolved lazily from `name.m` in the current directory, then the path
 - [x] Dates and times (UTC): `clock`, `cputime`, `date`, `now`, `datenum`, `datevec`, `datestr`, `weekday`, `etime`, `calendar`, `eomday`, `is_leap_year`, `addtodate`
 - [ ] MAT v4 and v7.3/HDF5 `save`/`load`, sparse MAT arrays, `textscan` format details beyond `%f`/`%d`/`%s`, `which`, local time zones, `system`/`popen`
-- All file, file-system, environment and date-text functions are interpreter only; numeric date functions (`datenum`, `datevec`, `weekday`, `clock`, `etime`, ...) also transpile
+- File, file-system, environment and date-text functions use the dynamic backend; numeric date functions (`datenum`, `datevec`, `weekday`, `clock`, `etime`, ...) can use the standalone backend
 
 ## Plotting
 - [x] `plot scatter bar title xlabel ylabel legend grid hold print` (SVG)
 - [x] `subplot`, `xlim/ylim`
-- [x] Line family: `plot` (multiple series, line specs, `LineWidth`/`Color`/`LineStyle`/`Marker`/`MarkerSize`/`MarkerFaceColor`/`DisplayName`, complex data), `semilogx`, `semilogy`, `loglog`, `line`, `plot3`, `stairs`, `stem`, `area`, `fill`/`patch`, `errorbar`, `polar`, `quiver`, `scatter` (sizes and colours), `scatter3`, `fplot` (interpreter only)
+- [x] Line family: `plot` (multiple series, line specs, `LineWidth`/`Color`/`LineStyle`/`Marker`/`MarkerSize`/`MarkerFaceColor`/`DisplayName`, complex data), `semilogx`, `semilogy`, `loglog`, `line`, `plot3`, `stairs`, `stem`, `area`, `fill`/`patch`, `errorbar`, `polar`, `quiver`, `scatter` (sizes and colours), `scatter3`, `fplot` (dynamic backend)
 - [x] Bars and histograms: `bar`/`barh` (grouped, stacked, width), `hist` (`[nn, xx]` outputs), `histogram`, `pie`
 - [x] Surfaces and images: `imagesc`, `image`, `pcolor`, `surf`, `mesh`, `contour`, `contourf` (marching squares), `colorbar`, `colormap` (`viridis parula jet gray hot cool spring summer autumn winter bone copper hsv`), `caxis`/`clim`, `shading`, `view`
 - [x] Axes and annotation: `axis` variants, `xlim`/`ylim`/`zlim` (including queries), `xticks`/`yticks`/`zticks`, `xticklabels`/`yticklabels`, `title`, `xlabel`/`ylabel`/`zlabel`, `text`, `sgtitle`, `legend` options, `box`, `grid minor`, `hold`, `ishold`
 - [x] Figures: `figure(n)`, `clf`, `cla`, `close`, `gcf`, `gca`, `subplot`, `newplot`, `drawnow`, `refresh`, `print`/`saveas` (SVG only)
 - [ ] Raster/PDF output, graphics handle properties (`set`/`get`), interactive windows, command syntax beyond `hold`/`grid`/`axis`/`close`, statistical and sparse plots (`qqplot`, `spy`, `triplot`, ...)
-- Numeric plot calls transpile; `fplot` and handle-based calls are interpreter only. See `rustmatic-examples/scripts/plot_gallery.m`
+- Numeric plot calls can use the standalone backend; `fplot` and handle-based calls use the dynamic backend. See `rustmatic-examples/scripts/plot_gallery.m`
 
 ## Polynomials, interpolation and numerics
 - [x] Real polynomial `polyval` (two arguments), `polyder` (one polynomial or a product), `polyint` (optional integration constant), `compan`, and full vector `conv`
 - [x] Real polynomial `deconv`, `polyvalm`, `polyreduce`, and `polyaffine` (finite coefficients where required)
 - [x] Real `conv` with literal `full`, `same`, and `valid` shapes; two-output `polyder` for constant denominators or nonzero constant numerators and linear denominators
 - [x] One-output real `polyfit` with finite vectors and degree less than the sample count; three-input linear `interp1` with distinct finite sample points
-- [x] `roots` (complex roots in the interpreter), `poly`, `mpoles`, `polygcd`, `residue` (both directions), full `conv2` (including separable form) and 2-D `convn`, `padecoef`
-- [x] Piecewise polynomials `mkpp`, `unmkpp`, `ppval`, `ppder`, `ppint` (pp structs in the interpreter), not-a-knot/complete `spline` and `pchip` (pp output with two arguments), `interp1(y, xi)` and `interp1(x, y, xi, extrapval)`, linear `interp2`, `interpft`
+- [x] `roots` (including complex roots via the dynamic backend), `poly`, `mpoles`, `polygcd`, `residue` (both directions), full `conv2` (including separable form) and 2-D `convn`, `padecoef`
+- [x] Piecewise polynomials `mkpp`, `unmkpp`, `ppval`, `ppder`, `ppint` (pp structs use the dynamic backend), not-a-knot/complete `spline` and `pchip` (pp output with two arguments), `interp1(y, xi)` and `interp1(x, y, xi, extrapval)`, linear `interp2`, `interpft`
 - [x] `interp1` method strings (`'nearest'`, `'previous'`, `'next'`, `'linear'`, `'pchip'`, `'cubic'`, `'spline'`) and `'extrap'` from scripts
-- [x] `polyeig` (polynomial eigenvalue problems, complex eigenvalues, `[V, z]`; interpreter only); `poly` of complex-conjugate roots returns a real polynomial
+- [x] `polyeig` (polynomial eigenvalue problems, complex eigenvalues, `[V, z]`; dynamic backend); `poly` of complex-conjugate roots returns a real polynomial
 - [ ] `interp2` methods other than linear, `interp3`, `interpn`, `splinefit`, `ppjumps`, `polyout`, `conv2` shape strings from scripts, complex polynomial operations
 
 ## Computational geometry (2-D)
@@ -141,9 +148,9 @@ Legend: [x] implemented, [ ] planned. Checked items describe the supported subse
 
 ## Mathematical programming
 - [x] `glpk` (simplex with branch and bound for integer variables; `param` ignored), `qp` (active set), `pqpnonneg`, `ols`, `gls`, `lscov`, `colloc`
-- [x] `sqp` with function-handle objective and constraints (damped BFGS with an L1 merit function); interpreter only
+- [x] `sqp` with function-handle objective and constraints (damped BFGS with an L1 merit function); dynamic backend
 
-## Functionals (function-handle driven; interpreter only)
+## Functionals (function-handle driven; dynamic backend)
 - [x] `fzero` (Alefeld-Potra-Shi), `fminbnd` (Brent), `fminsearch` (Nelder-Mead), `fminunc` (BFGS), `fsolve` (Levenberg-Marquardt) with `[x, fval, exitflag, output]` (`output` struct with iteration and evaluation counts), and `lsqnonneg`
 - [x] `quad`, `quadgk` (infinite limits, waypoints), `quadl`, `quadv`, `integral` (`AbsTol`/`RelTol`/`Waypoints`), `dblquad`, `triplequad`, `integral2`
 - [x] `ode45` (Dormand-Prince) and `ode23` (Bogacki-Shampine) with `[t, y]` output and dense interpolation for multi-point `tspan`
@@ -239,7 +246,7 @@ true sparse storage (the sparse API is dense-backed).
   [`erf`](https://octave.sourceforge.io/octave/function/erf.html), [`erfc`](https://octave.sourceforge.io/octave/function/erfc.html), [`erfcx`](https://octave.sourceforge.io/octave/function/erfcx.html), [`erfi`](https://octave.sourceforge.io/octave/function/erfi.html),
   [`erfinv`](https://octave.sourceforge.io/octave/function/erfinv.html), [`erfcinv`](https://octave.sourceforge.io/octave/function/erfcinv.html), [`expint`](https://octave.sourceforge.io/octave/function/expint.html), [`gamma`](https://octave.sourceforge.io/octave/function/gamma.html),
   [`gammainc`](https://octave.sourceforge.io/octave/function/gammainc.html), [`legendre`](https://octave.sourceforge.io/octave/function/legendre.html), [`lgamma`](https://octave.sourceforge.io/octave/function/lgamma.html), [`psi`](https://octave.sourceforge.io/octave/function/psi.html).
-  _Remaining: `commutation_matrix`, `duplication_matrix`; Bessel and Airy functions return real results only (`besselh` returns complex values in the interpreter)._
+  _Remaining: `commutation_matrix`, `duplication_matrix`; Bessel and Airy functions return real results only (`besselh` returns complex values via the dynamic backend)._
 
 - [x] **Rational Approximations**
   [`rat`](https://octave.sourceforge.io/octave/function/rat.html), [`rats`](https://octave.sourceforge.io/octave/function/rats.html).
@@ -283,7 +290,7 @@ true sparse storage (the sparse API is dense-backed).
 
 - [ ] **Function Application**
   [`arrayfun`](https://octave.sourceforge.io/octave/function/arrayfun.html), [`spfun`](https://octave.sourceforge.io/octave/function/spfun.html), [`cellfun`](https://octave.sourceforge.io/octave/function/cellfun.html), [`structfun`](https://octave.sourceforge.io/octave/function/structfun.html).
-  _Remaining: `spfun`; `cellfun`, `structfun` and `arrayfun` (including `UniformOutput`/`ErrorHandler`) are interpreter only._
+  _Remaining: `spfun`; `cellfun`, `structfun` and `arrayfun` (including `UniformOutput`/`ErrorHandler`) use the dynamic backend._
 
 - [ ] **Accumulation**
   [`accumarray`](https://octave.sourceforge.io/octave/function/accumarray.html), [`accumdim`](https://octave.sourceforge.io/octave/function/accumdim.html).
@@ -407,14 +414,14 @@ true sparse storage (the sparse API is dense-backed).
 - [x] **Set Operations**
   [`intersect`](https://octave.sourceforge.io/octave/function/intersect.html), [`union`](https://octave.sourceforge.io/octave/function/union.html), [`setdiff`](https://octave.sourceforge.io/octave/function/setdiff.html), [`setxor`](https://octave.sourceforge.io/octave/function/setxor.html),
   [`ismember`](https://octave.sourceforge.io/octave/function/ismember.html), [`powerset`](https://octave.sourceforge.io/octave/function/powerset.html).
-  _Options, character and cellstr forms and `powerset` are interpreter only._
+  _Options, character and cellstr forms and `powerset` use the dynamic backend._
 
 - [x] **Evaluating Polynomials**
   [`polyval`](https://octave.sourceforge.io/octave/function/polyval.html), [`polyvalm`](https://octave.sourceforge.io/octave/function/polyvalm.html).
 
 - [x] **Finding Roots**
   [`roots`](https://octave.sourceforge.io/octave/function/roots.html), [`polyeig`](https://octave.sourceforge.io/octave/function/polyeig.html), [`compan`](https://octave.sourceforge.io/octave/function/compan.html), [`mpoles`](https://octave.sourceforge.io/octave/function/mpoles.html).
-  _`polyeig` is interpreter only._
+  _`polyeig` uses the dynamic backend._
 
 - [x] **Products of Polynomials**
   [`conv`](https://octave.sourceforge.io/octave/function/conv.html), [`convn`](https://octave.sourceforge.io/octave/function/convn.html), [`deconv`](https://octave.sourceforge.io/octave/function/deconv.html), [`conv2`](https://octave.sourceforge.io/octave/function/conv2.html),

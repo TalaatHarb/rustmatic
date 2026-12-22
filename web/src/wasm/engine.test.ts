@@ -54,6 +54,13 @@ describe.skipIf(!existsSync(wasmPath))('rustmatic.wasm', () => {
     expect(r.rust).toContain('fn main');
   });
 
+  it('uses the runtime when a numeric variable may be undefined', async () => {
+    const { engine } = await load();
+    const r = engine.transpile('if false, x = 1; end; disp(x)');
+    expect(r.error).toBeNull();
+    expect(r.rust).toContain('use rustmatic_script::runtime::*;');
+  });
+
   it('uses tmp and captures stderr writes', async () => {
     const { engine, streams } = await load();
     const { result } = engine.exec("f = [tempdir() '/t.txt']; fid = fopen(f, 'w'); fprintf(fid, 'hi'); fclose(fid); fprintf(2, 'oops\\n');", {});

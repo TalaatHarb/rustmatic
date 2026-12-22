@@ -153,6 +153,8 @@ struct Gen {
     indent: usize,
     funcs: HashMap<String, FnSig>,
     vars: BTreeSet<String>,
+    initialized: BTreeSet<String>,
+    loops: Vec<(String, Option<String>)>,
     /// (variable, position, arg count) of the innermost indexed variable, for `end`.
     end_ctx: Vec<(String, usize, usize)>,
     counter: usize,
@@ -195,7 +197,7 @@ pub fn transpile_dynamic(src: &str) -> Result<String, ScriptError> {
 /// using values or builtins it cannot reproduce exactly are rejected with an error.
 pub fn transpile_numeric(src: &str) -> Result<String, ScriptError> {
     let program = crate::parse(src)?;
-    let mut g = Gen { out: String::new(), indent: 0, funcs: HashMap::new(), vars: BTreeSet::new(), end_ctx: vec![], counter: 0, in_function: None };
+    let mut g = Gen { out: String::new(), indent: 0, funcs: HashMap::new(), vars: BTreeSet::new(), initialized: BTreeSet::new(), loops: vec![], end_ctx: vec![], counter: 0, in_function: None };
     for s in &program {
         if let Stmt::Function(f) = s {
             g.funcs.insert(f.name.clone(), FnSig { params: f.params.len(), outputs: f.outputs.len() });
@@ -209,6 +211,8 @@ pub fn transpile_numeric(src: &str) -> Result<String, ScriptError> {
     }
     let main_body: Vec<Stmt> = program.iter().filter(|s| !matches!(s, Stmt::Function(_))).cloned().collect();
     g.vars = collect_vars(&main_body);
+    g.validate_names()?;
+    g.initialized.clear();
     g.line("\nfn __run() -> R<()> {");
     g.indent += 1;
     g.declare_vars(&[]);
@@ -263,11 +267,33 @@ impl Gen {
         }
     }
 
+    fn validate_names(&self) -> TResult<()> {
+        let mut names = BTreeSet::new();
+        for name in &self.vars {
+            if name.starts_with("__") || name == "ans"
+                || name.strip_prefix("_p").is_some_and(|s| !s.is_empty() && s.chars().all(|c| c.is_ascii_digit()))
+                || self.funcs.keys().any(|function| ident(name) == format!("f_{function}"))
+                || !names.insert(ident(name)) {
+                return err(format!("variable name '{name}' may collide with generated Rust"));
+            }
+        }
+        Ok(())
+    }
+
+    fn require_initialized(&self, name: &str) -> TResult<()> {
+        if !self.initialized.contains(name) {
+            return err(format!("variable '{name}' may be undefined"));
+        }
+        Ok(())
+    }
+
     fn function(&mut self, f: &FuncDef) -> TResult<()> {
         let mut vars = collect_vars(&f.body);
         vars.extend(f.outputs.iter().cloned());
         vars.extend(f.params.iter().filter(|p| *p != "~").cloned());
         self.vars = vars;
+        self.validate_names()?;
+        self.initialized = f.params.iter().filter(|p| *p != "~").cloned().collect();
         let ret = match f.outputs.len() {
             0 => "()".to_string(),
             1 => "Matrix".to_string(),
@@ -281,6 +307,7 @@ impl Gen {
         let skip: Vec<String> = f.params.clone();
         self.declare_vars(&skip);
         self.block(&f.body)?;
+        for output in &f.outputs { self.require_initialized(output)?; }
         let ret_expr = self.return_expr(f);
         self.line(&format!("Ok({ret_expr})"));
         self.in_function = None;
@@ -320,48 +347,78 @@ impl Gen {
             Stmt::Expr { expr, print } => self.expr_stmt(expr, *print)?,
             Stmt::Assign { targets, value, print } => self.assign(targets, value, *print)?,
             Stmt::If { branches, otherwise } => {
+                let before = self.initialized.clone();
+                let mut after = None::<BTreeSet<String>>;
                 for (i, (cond, body)) in branches.iter().enumerate() {
+                    self.initialized = before.clone();
                     let c = self.cond(cond)?;
                     self.line(&format!("{}if {c} {{", if i == 0 { "" } else { "} else " }));
                     self.indent += 1;
                     self.block(body)?;
+                    after = Some(match after { Some(a) => a.intersection(&self.initialized).cloned().collect(), None => self.initialized.clone() });
                     self.indent -= 1;
                 }
+                self.initialized = before;
                 if !otherwise.is_empty() {
                     self.line("} else {");
                     self.indent += 1;
                     self.block(otherwise)?;
                     self.indent -= 1;
                 }
+                if let Some(after) = after {
+                    self.initialized = after.intersection(&self.initialized).cloned().collect();
+                }
                 self.line("}");
             }
             Stmt::While { cond, body } => {
                 let c = self.cond(cond)?;
-                self.line(&format!("while {c} {{"));
+                let before = self.initialized.clone();
+                let label = format!("__loop{}", self.next_id());
+                self.line(&format!("'{label}: while {c} {{"));
                 self.indent += 1;
+                self.loops.push((label, None));
                 self.block(body)?;
+                self.loops.pop();
+                self.initialized = before;
                 self.indent -= 1;
                 self.line("}");
             }
             Stmt::DoUntil { body, cond } => {
-                self.line("loop {");
+                let before = self.initialized.clone();
+                let id = self.next_id();
+                let label = format!("__do{id}");
+                let loop_label = format!("__loop{id}");
+                self.line(&format!("'{loop_label}: loop {{"));
                 self.indent += 1;
+                self.line(&format!("'{label}: {{"));
+                self.indent += 1;
+                self.loops.push((loop_label.clone(), Some(label)));
                 self.block(body)?;
+                self.loops.pop();
+                self.indent -= 1;
+                self.line("}");
+                self.initialized = before;
                 let c = self.cond(cond)?;
-                self.line(&format!("if {c} {{ break; }}"));
+                self.line(&format!("if {c} {{ break '{loop_label}; }}"));
                 self.indent -= 1;
                 self.line("}");
             }
             Stmt::For { var, range, body } => {
                 let id = self.next_id();
+                let label = format!("__loop{id}");
                 let r = self.expr(range)?;
+                let before = self.initialized.clone();
                 self.line("{");
                 self.indent += 1;
                 self.line(&format!("let __range{id} = {r};"));
-                self.line(&format!("for __j{id} in 0..(if __range{id}.is_empty() {{ 0 }} else {{ __range{id}.ncols() }}) {{"));
+                self.line(&format!("'{label}: for __j{id} in 0..(if __range{id}.is_empty() {{ 0 }} else {{ __range{id}.ncols() }}) {{"));
                 self.indent += 1;
                 self.line(&format!("{} = rustmatic::column(&__range{id}, __j{id});", ident(&var.name)));
+                self.initialized.insert(var.name.clone());
+                self.loops.push((label, None));
                 self.block(body)?;
+                self.loops.pop();
+                self.initialized = before;
                 self.indent -= 1;
                 self.line("}");
                 self.indent -= 1;
@@ -370,19 +427,24 @@ impl Gen {
             Stmt::Switch { subject, cases, otherwise } => {
                 let id = self.next_id();
                 let subj = self.expr(subject)?;
+                let before = self.initialized.clone();
+                let mut after = None::<BTreeSet<String>>;
                 self.line("{");
                 self.indent += 1;
-                self.line(&format!("let __s{id} = rustmatic::as_scalar(&{subj})?;"));
+                self.line(&format!("let __s{id} = {subj};"));
                 for (i, (labels, body)) in cases.iter().enumerate() {
+                    self.initialized = before.clone();
                     let conds: Vec<String> = labels
                         .iter()
-                        .map(|l| self.expr(l).map(|e| format!("__s{id} == rustmatic::as_scalar(&{e})?")))
+                        .map(|l| self.expr(l).map(|e| format!("{{ let __label = {e}; __s{id}.len() == 1 && __label.len() == 1 && __s{id}[[0, 0]] == __label[[0, 0]] }}")))
                         .collect::<TResult<_>>()?;
                     self.line(&format!("{}if {} {{", if i == 0 { "" } else { "} else " }, conds.join(" || ")));
                     self.indent += 1;
                     self.block(body)?;
+                    after = Some(match after { Some(a) => a.intersection(&self.initialized).cloned().collect(), None => self.initialized.clone() });
                     self.indent -= 1;
                 }
+                self.initialized = before;
                 if cases.is_empty() {
                     self.line("{");
                 } else {
@@ -390,16 +452,29 @@ impl Gen {
                 }
                 self.indent += 1;
                 self.block(otherwise)?;
+                if let Some(after) = after {
+                    self.initialized = after.intersection(&self.initialized).cloned().collect();
+                }
                 self.indent -= 1;
                 self.line("}");
                 self.indent -= 1;
                 self.line("}");
             }
             Stmt::Try { .. } => return err("try/catch is not supported"),
-            Stmt::Break => self.line("break;"),
-            Stmt::Continue => self.line("continue;"),
+            Stmt::Break => match self.loops.last() {
+                Some((label, _)) => self.line(&format!("break '{label};")),
+                None => return err("break outside a loop"),
+            },
+            Stmt::Continue => match self.loops.last() {
+                Some((_, Some(label))) => self.line(&format!("break '{label};")),
+                Some((label, None)) => self.line(&format!("continue '{label};")),
+                None => return err("continue outside a loop"),
+            },
             Stmt::Return => match self.in_function.clone() {
-                Some(f) => { let r = self.return_expr(&f); self.line(&format!("return Ok({r});")); }
+                Some(f) => {
+                    for output in &f.outputs { self.require_initialized(output)?; }
+                    let r = self.return_expr(&f); self.line(&format!("return Ok({r});"));
+                }
                 None => self.line("return Ok(());"),
             },
             Stmt::Command { name, args } => self.command(name, args)?,
@@ -431,6 +506,7 @@ impl Gen {
                     self.line(&format!("{0} = index::set(&{0}, &[{args}], &{rhs})?;", ident(&t.name)));
                 }
             }
+            self.initialized.insert(t.name.clone());
             if print { self.print_var(&t.name); }
             return Ok(());
         }
@@ -458,6 +534,7 @@ impl Gen {
                 }
             }
         }
+        self.initialized.extend(targets.iter().filter(|t| t.name != "~").map(|t| t.name.clone()));
         if print {
             for t in targets.iter().filter(|t| t.name != "~") { self.print_var(&t.name); }
         }
@@ -474,6 +551,7 @@ impl Gen {
         }
         if let Expr::Ident(name) = e {
             if self.vars.contains(name) {
+                self.require_initialized(name)?;
                 if print { self.print_var(name); }
                 return Ok(());
             }
@@ -661,7 +739,10 @@ impl Gen {
             Expr::Imag(_) => return err(COMPLEX_UNSUPPORTED),
             Expr::Num(n) => format!("rustmatic::scalar({})", Self::num(*n)),
             Expr::Str(_) => return err("string values are only supported as arguments to disp/printf/plot-style calls"),
-            Expr::Ident(n) if self.vars.contains(n) => format!("{}.clone()", ident(n)),
+            Expr::Ident(n) if self.vars.contains(n) => {
+                self.require_initialized(n)?;
+                format!("{}.clone()", ident(n))
+            }
             Expr::Ident(n) => match self.funcs.get(n).cloned() {
                 Some(sig) if sig.outputs >= 1 => self.value_call(n, &[])?,
                 Some(_) => return err(format!("{n} does not return a value")),
@@ -702,6 +783,7 @@ impl Gen {
             Expr::Index(base, args) => {
                 if let Expr::Ident(name) = &**base {
                     if self.vars.contains(name) {
+                        self.require_initialized(name)?;
                         let a = self.index_args(name, args)?;
                         format!("index::get(&{}, &[{a}])?", ident(name))
                     } else {

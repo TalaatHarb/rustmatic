@@ -99,11 +99,14 @@ The CLI loads sibling `.m` files whose first non-comment line starts with
 The editor's F5 does the same: it runs the buffer (even unsaved) after the saved
 function files in its folder, and those functions stay callable from the command line.
 
-Transpilation produces Rust source, not a self-contained executable. Every script
-the interpreter runs also transpiles, and the generated program prints the same
-output, errors and exit code. Numeric-only scripts become plain programs on the
-`rustmatic` core crate; scripts using strings, complex numbers, cells, structs,
-function handles, `try/catch`, file I/O, `eval` and other interpreter features
+Transpilation produces Rust source, not a self-contained executable. The transpiler
+aims to match the interpreter, but some generated programs differ; see
+[interpreter/transpiler gaps](TRANSPILER_GAPS.md). Scripts accepted by the standalone
+numeric backend become programs on the `rustmatic` core crate; the dynamic backend
+also handles numeric scripts when variable initialization or names cannot be
+translated safely. Scripts requiring
+string values, complex numbers, cells, structs, function handles, `try/catch`,
+file I/O, `eval` and other interpreter features
 are compiled to Rust control flow and functions on top of the
 `rustmatic_script::runtime` support library, and also need `rustmatic-script`.
 To compile the output, install Rust, create a Cargo binary project outside this
@@ -150,7 +153,7 @@ strings. See the [function reference](docs/FUNCTIONS.md) and [browser limitation
 | Crate | Role |
 |---|---|
 | `rustmatic` | Core operations. Everything is a `Matrix` (`ndarray::Array2<f64>`; scalars are 1x1). Modules: `ops` (broadcast arithmetic, comparison, logic, elementwise math/trig), `linalg` (det, inv, solve, norm, dot, cross), `reduce` (sum, mean, sort, find, reshape, ...), `index` (1-based indexing with auto-grow/delete), `format` (Octave-style display, `sprintf`), `plot` (figure state, SVG output), `builtin` (`call(name, args, nargout)` dispatch by name). |
-| `rustmatic-script` | Octave/MATLAB-like language: `lexer` -> `parser` -> `interp` (tree-walking interpreter) and `transpile` (emits a Rust program that calls the core, falling back to the `runtime` support library for non-numeric scripts). `Session` keeps an interpreter alive for interactive front ends. CLI: `rustmatic-script run <file>` / `transpile <file> [out]`. |
+| `rustmatic-script` | Octave/MATLAB-like language: `lexer` -> `parser` -> `interp` (tree-walking interpreter) and `transpile` (emits a Rust program that calls the core, falling back to the `runtime` support library when the numeric backend rejects a script). `Session` keeps an interpreter alive for interactive front ends. CLI: `rustmatic-script run <file>` / `transpile <file> [out]`. |
 | `rustmatic-editor` | ratatui TUI similar to the Octave UI: file tree, syntax-highlighted script editor, command window, workspace pane. F5/Ctrl-R run, Ctrl-S save, Ctrl-O/Ctrl-K open file/folder, Ctrl-B toggle tree, Tab cycle focus, mouse wheel scrolling, mouse/Shift-arrow selection with Ctrl-C/Ctrl-X/Ctrl-V clipboard support (drag in the command window copies output, Ctrl-Y copies the last command's output), Ctrl-Q quit. The command window is a REPL (persistent variables, Up/Down history, cursor editing, `who`/`whos`/`exist`/`clear`/`clc`) and the workspace pane shows size, class and a value preview. `cargo run -p rustmatic-editor -- [file.m|folder]` |
 | `rustmatic-examples` | Sample scripts (single files and multi-file projects in `scripts/<name>/main.m` plus sibling function files). `cargo run -p rustmatic-examples -- list \| run <name> \| transpile <name>`. Figures go to `target/examples-output`. |
 | `rustmatic-wasm` | WASI (`wasm32-wasip1`) reactor module exposing a persistent session to JavaScript (`rm_exec`, `rm_transpile`, `rm_reset`; JSON results with inlined figure SVGs). Build: `cargo build -p rustmatic-wasm --target wasm32-wasip1 --profile wasm`; smoke test: `node rustmatic-wasm/smoke.mjs target/wasm32-wasip1/wasm/rustmatic_wasm.wasm`. Not published. |
@@ -192,15 +195,15 @@ builds the wasm module and the site and serves them with nginx; the Kubernetes m
 - Full function reference: [docs/FUNCTIONS.md](docs/FUNCTIONS.md).
 
 - I/O: `disp`, `printf`, `fprintf`, `sprintf`, `input`, `num2str`, `mat2str`, `error`, `warning`; auto-display of unsuppressed expressions in Octave format.
-- Files and system: file handles (`fopen fclose fgetl fgets fread fwrite fseek ftell feof`, `fprintf` to files, `fscanf sscanf textscan textread fileread importdata`), `save`/`load` (command and function syntax, Octave text and MATLAB Level 5 formats), `dlmread dlmwrite csvread csvwrite`, file-system functions (`exist` for files, `isfile isfolder dir ls pwd cd mkdir delete copyfile movefile fullfile fileparts tempdir`), `getenv`/`setenv` (interpreter-local), `computer ispc version`, and dates (`clock now datenum datevec datestr weekday etime calendar addtodate`, UTC). Interpreter only, apart from the numeric date functions.
+- Files and system: file handles (`fopen fclose fgetl fgets fread fwrite fseek ftell feof`, `fprintf` to files, `fscanf sscanf textscan textread fileread importdata`), `save`/`load` (command and function syntax, Octave text and MATLAB Level 5 formats), `dlmread dlmwrite csvread csvwrite`, file-system functions (`exist` for files, `isfile isfolder dir ls pwd cd mkdir delete copyfile movefile fullfile fileparts tempdir`), `getenv`/`setenv` (interpreter-local), `computer ispc version`, and dates (`clock now datenum datevec datestr weekday etime calendar addtodate`, UTC). File and system functions use the dynamic backend; numeric date forms can use the standalone backend.
 - Search path: `addpath`, `rmpath`, `path`, `genpath`, `run`, `source`; an unknown name `f` is loaded lazily from `f.m` in the current directory, then from the path.
 - Control flow: `if/elseif/else`, `while`, `do ... until`, `for`, `switch`, `break/continue/return`, `try/catch` (`catch ME` gives a struct with `message`, `identifier`, `stack`), user functions (also in sibling `.m` files), `+=`, `x++`.
-- Evaluation and errors: `eval` (with a catch string), `evalc`, `evalin`, `assignin`, `error(id, fmt, ...)`, `MException`, `throw`, `rethrow`, `lasterr`, `assert`, `validateattributes`, `narginchk`, `inputname`, `nthargout`, `rng`. Interpreter only.
+- Evaluation and errors: `eval` (with a catch string), `evalc`, `evalin`, `assignin`, `error(id, fmt, ...)`, `MException`, `throw`, `rethrow`, `lasterr`, `assert`, `validateattributes`, `narginchk`, `inputname`, `nthargout`, `rng`. These use the dynamic backend.
 - Complex numbers: literals `3+4i`, `i`/`j`, `complex real imag conj abs angle`, complex arithmetic (`+ - * / .^ '` and `.'`), `exp log sqrt` (negative reals give complex results), indexing, concatenation and display; results narrow to real when every imaginary part is zero.
 - Linear algebra (real and complex): `eig` (`[V,D] = eig(A)`), `lu`, `qr` (`qr(A,0)` economy), `chol` (`[R,p] = chol(A)`), `svd` (`[U,S,V] = svd(A)`), `rank pinv null orth expm cond det inv`, complex `\` `/` and matrix powers (`A^-1`, `A^0.5`).
 - Signal processing: `fft(x[, n])`, `ifft(x[, n])` (complex results as in Octave), `fftfreq rfftfreq timevec fftshift ifftshift nextpow2`.
-- Function handles: `@sin`, anonymous functions `@(x) x.^2 + a` (capturing `a`), `feval`, `func2str`, `str2func`, `arrayfun`, `bsxfun`, `accumarray(..., @fn)`; functionals `fzero fminbnd fminsearch fminunc fsolve`, `quad quadgk quadl quadv integral dblquad triplequad integral2`, `ode45 ode23`. Interpreter only.
-- Cell arrays and structs: `{}` literals, `c{i}`/`c(i)` indexing, comma-separated lists (`c{:}`, `[s.f]`), nested assignment (`s.a.b = 1`, `s(2).x = 3`, `c{end+1} = v`), dynamic fields `s.(name)`, `varargin`/`varargout`, `struct fieldnames isfield rmfield cellfun structfun num2cell cell2mat deal`, and `optimset`/`odeset` option structs for the functionals. Interpreter only.
+- Function handles: `@sin`, anonymous functions `@(x) x.^2 + a` (capturing `a`), `feval`, `func2str`, `str2func`, `arrayfun`, `bsxfun`, `accumarray(..., @fn)`; functionals `fzero fminbnd fminsearch fminunc fsolve`, `quad quadgk quadl quadv integral dblquad triplequad integral2`, `ode45 ode23`. These use the dynamic backend.
+- Cell arrays and structs: `{}` literals, `c{i}`/`c(i)` indexing, comma-separated lists (`c{:}`, `[s.f]`), nested assignment (`s.a.b = 1`, `s(2).x = 3`, `c{end+1} = v`), dynamic fields `s.(name)`, `varargin`/`varargout`, `struct fieldnames isfield rmfield cellfun structfun num2cell cell2mat deal`, and `optimset`/`odeset` option structs for the functionals. These use the dynamic backend.
 - Strings: `strsplit strjoin strtok regexp regexpi regexprep`, `dec2bin dec2hex bin2dec hex2dec`, `validatestring`, and cell forms of `strcmp upper lower strtrim strrep`. Multi-row character results are returned as column cell arrays of strings.
 - Plotting: line plots (`plot semilogx semilogy loglog line plot3 stairs stem area fill errorbar polar quiver scatter scatter3 fplot`), bars and histograms (`bar barh hist histogram pie`), surfaces and images (`imagesc pcolor surf mesh contour contourf colorbar colormap caxis view`), annotation (`title xlabel ylabel zlabel text sgtitle legend grid box axis xticks xlim`), and figure management (`figure(n) subplot hold clf cla close gcf gca`); several series per graph (`plot(x, y1, 'r', x, y2, 'b')` or `hold on`). Output is SVG only, via `print('x.svg')`/`saveas` or automatically at the end of a CLI run. See `rustmatic-examples/scripts/plot_gallery.m`.
 - Sets and roots: `unique union intersect setdiff setxor ismember` with index outputs and `'rows'`/`'stable'`/`'legacy'` options on numbers, characters and cell arrays of strings, `powerset`, `uniquetol`, `polyeig`; solver output structs from `fzero fminbnd fminsearch fminunc fsolve`.
@@ -218,9 +221,10 @@ support Octave text and MATLAB Level 5 MAT files, but not MAT v4, v7.3/HDF5 or s
 arrays. `save` defaults to Octave text even for a `.mat` extension; use `-v7` or `-v6`
 to write MATLAB format. Plots
 are written only as SVG. `containers.Map`, `inputParser`, `string` objects, classdef
-classes and `typecast` are not supported. The transpiler accepts every syntactically valid
-script; scripts outside the numeric subset need the `rustmatic-script` crate at
-compile time (see above).
+classes and `typecast` are not supported. The transpiler accepts syntactically valid
+scripts, but acceptance does not guarantee compiled behavior matches the interpreter.
+Scripts outside the numeric subset need the `rustmatic-script` crate at compile time
+(see above and [known transpiler gaps](TRANSPILER_GAPS.md)).
 
 ## Releases
 

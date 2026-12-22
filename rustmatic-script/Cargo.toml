@@ -13,3 +13,4 @@ categories = ["mathematics", "science", "compilers", "command-line-utilities"]
 
 [dependencies]
 rustmatic = { workspace = true }
+matio-rs = { version = "2", default-features = false }

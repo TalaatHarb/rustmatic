@@ -18,7 +18,7 @@ Features:
 
 ## Development
 
-Requirements: Node 20+ and npm. Building the wasm module also needs Rust 1.85+ with the
+Requirements: Node 20+ and npm. Building the wasm module also needs Rust 1.88+ with the
 `wasm32-wasip1` target (`rustup target add wasm32-wasip1`).
 
 ```sh
@@ -113,12 +113,35 @@ App (React) ──RustmaticClient──▶ Web Worker (worker.ts)
   `tmp` directory. The interpreter's current directory is `/`.
   - After the run, files that were created or changed are merged back into the project, and
     files that were deleted are removed.
-  - Non-UTF-8 (binary) outputs are skipped with a warning.
+  - Binary outputs (including MAT files) are skipped with a warning; binary files cannot be
+    imported into the text-only project or exported as part of its zip. A skipped overwrite
+    leaves the previous project file unchanged.
+  - `/tmp` survives runs in the same worker but is not part of the project and is lost when the
+    worker restarts, including when execution is stopped.
 - **Sibling functions**: like `rustmatic-script run` and the terminal editor, running a file
   prepends the project's function files (`.m` files that begin with `function`) from the same
   folder.
 - **Console streams**: text the module writes to stdout or stderr (warnings, `fprintf(2, ...)`)
   is captured through the shim's `ConsoleStdout`. Stderr text is shown as warnings or errors.
+
+### MAT files
+
+The WASM interpreter supports MATLAB Level 5 MAT files (`-v6` uncompressed and `-v7`/`-mat`
+compressed). The default `save` format remains Octave text, even for a `.mat` filename.
+Use `/tmp` to share binary files between runs in the same worker:
+
+```octave
+a = [1 2; 3 4];
+save('-v7', '/tmp/data.mat', 'a');
+clear a;
+data = load('/tmp/data.mat');
+disp(data.a);
+```
+
+Binary MAT files are not retained in the browser project or available for download. MATLAB
+v4, v7.3/HDF5, sparse arrays, N-D arrays and MATLAB objects are not supported. Numeric
+integer and logical arrays load as doubles; multi-row character arrays become cell arrays
+of strings. See [`docs/FUNCTIONS.md`](../docs/FUNCTIONS.md) for all `save`/`load` options.
 
 ### WASM contract
 

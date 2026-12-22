@@ -12,7 +12,7 @@ members = [
 [workspace.package]
 version = "0.0.9"
 edition = "2024"
-rust-version = "1.85"
+rust-version = "1.88"
 license = "Apache-2.0"
 authors = ["TalaatHarb"]
 repository = "https://github.com/TalaatHarb/rustmatic"

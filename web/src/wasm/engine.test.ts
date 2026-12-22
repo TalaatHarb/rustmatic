@@ -60,4 +60,29 @@ describe.skipIf(!existsSync(wasmPath))('rustmatic.wasm', () => {
     expect(result.error).toBeNull();
     expect(streams.join('') + result.output).toContain('oops');
   });
+
+  it('uses MAT files within one run and reports that binary files are not retained', async () => {
+    const { engine } = await load();
+    const { result, changes } = engine.exec(
+      "a = [1 2; 3 4]; z = 2+3i; save('-v6', 'values.mat', 'a', 'z'); clear a z; s = load('values.mat'); disp(s.a); disp(imag(s.z));",
+      {},
+    );
+    expect(result.error).toBeNull();
+    expect(result.output).toBe('   1   2\n   3   4\n3\n');
+    expect(changes.skipped).toContain('values.mat');
+    expect(changes.written).not.toHaveProperty('values.mat');
+    expect(engine.exec("load('values.mat')", {}).result.error).toContain('unable to find file');
+    expect(engine.exec('disp(6 * 7)', {}).result.output).toBe('42\n');
+  });
+
+  it('keeps MAT files in the runtime tmp directory between runs', async () => {
+    const { engine } = await load();
+    const saved = engine.exec("a = [1 2; 3 4]; save('-v7', '/tmp/values.mat', 'a');", { 'main.m': 'unchanged' });
+    expect(saved.result.error).toBeNull();
+    expect(saved.changes.skipped).toEqual([]);
+    const loaded = engine.exec("clear a; s = load('/tmp/values.mat'); disp(s.a)", { 'main.m': 'unchanged' });
+    expect(loaded.result.error).toBeNull();
+    expect(loaded.result.output).toBe('   1   2\n   3   4\n');
+    expect(loaded.changes.written).toEqual({});
+  });
 });

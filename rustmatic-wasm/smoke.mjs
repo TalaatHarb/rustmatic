@@ -9,6 +9,7 @@ import assert from 'node:assert/strict';
 const wasmPath = process.argv[2] ?? 'target/wasm32-wasip1/release/rustmatic_wasm.wasm';
 const root = await mkdtemp(join(tmpdir(), 'rustmatic-wasm-'));
 await writeFile(join(root, 'twice.m'), 'function y = twice(x)\n  y = 2 * x;\nend\n');
+await writeFile(join(root, 'external.mat'), await readFile(new URL('../rustmatic-script/tests/fixtures/scipy_level5.mat', import.meta.url)));
 
 const wasi = new WASI({ version: 'preview1', preopens: { '/': root }, returnOnExit: true });
 const { instance } = await WebAssembly.instantiate(await readFile(wasmPath), wasi.getImportObject());
@@ -41,6 +42,14 @@ try {
   assert.equal(r.error, null);
   assert.equal(r.output, '1,2,3,\n');
   assert.equal(await readFile(join(root, 'out.txt'), 'utf8'), '1,2,3,');
+
+  r = exec("s = load('external.mat', 'a', 'z'); disp(s.a); disp(imag(s.z))");
+  assert.equal(r.error, null);
+  assert.equal(r.output, '   1   2   3\n   4   5   6\n   2   4\n   6   8\n');
+  r = exec("a = [1 2; 3 4]; z = 2+3i; save('-v7', 'values.mat', 'a', 'z'); clear a z; t = load('values.mat'); disp(t.a); disp(imag(t.z))");
+  assert.equal(r.error, null);
+  assert.equal(r.output, '   1   2\n   3   4\n3\n');
+  assert.equal((await readFile(join(root, 'values.mat'))).subarray(0, 19).toString(), 'MATLAB 5.0 MAT-file');
 
   r = exec('plot(1:3, [1 4 9]); title("squares");');
   assert.equal(r.error, null);

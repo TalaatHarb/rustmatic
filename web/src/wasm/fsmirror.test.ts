@@ -23,9 +23,10 @@ describe('fsmirror', () => {
     root.contents.delete('gone.m');
     root.contents.set('new.csv', new File(new TextEncoder().encode('1,2\n')));
     root.contents.set('bin.dat', new File(new Uint8Array([0xff, 0xfe, 0x00])));
+    root.contents.set('nul.mat', new File(new Uint8Array([0x4d, 0x41, 0x54, 0x00, 0x01])));
     const changes = collectChanges(root, snap);
     expect(changes.written).toEqual({ 'edit.txt': 'Abc', 'new.csv': '1,2\n' });
     expect(changes.deleted).toEqual(['gone.m']);
-    expect(changes.skipped).toEqual(['bin.dat']);
+    expect(changes.skipped).toEqual(['bin.dat', 'nul.mat']);
   });
 });

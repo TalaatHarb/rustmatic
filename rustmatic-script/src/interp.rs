@@ -22,6 +22,8 @@ mod strings;
 mod numeric_ext;
 #[path = "interp_io.rs"]
 mod io_ext;
+#[path = "interp_mat.rs"]
+mod mat;
 #[path = "interp_plot.rs"]
 mod plot_ext;
 #[path = "interp_sets.rs"]

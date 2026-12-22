@@ -105,12 +105,12 @@ Legend: [x] implemented, [ ] planned. Checked items describe the supported subse
 ## I/O and system
 - [x] `disp printf fprintf puts input error warning tic toc time`
 - [x] File handles: `fopen`, `fclose`, `fgetl`, `fgets`, `fskipl`, `feof`, `frewind`, `fseek`, `ftell`, `fflush`, `SEEK_SET`/`SEEK_CUR`/`SEEK_END`, `stdin`, `freport`, `fread`/`fwrite` (precisions, skip, sizes; `'*char'` returns a row string), `fprintf`/`fputs`/`fdisp` to files, `fscanf`, `sscanf`, `textscan` (basic `%f`/`%d`/`%s`), `textread`, `strread`, `fileread`, `importdata`
-- [x] `save`/`load` in command and function syntax (`-ascii`, `-double`, `-tabs`, `-append`, `-struct`, wildcards, `S = load(...)`) using the Octave text format; `dlmread`, `dlmwrite`, `csvread`, `csvwrite`
+- [x] `save`/`load` in command and function syntax (`-ascii`, `-double`, `-tabs`, `-append`, `-struct`, wildcards, `S = load(...)`) using Octave text or MATLAB Level 5 (`-v6`, `-v7`) format; `dlmread`, `dlmwrite`, `csvread`, `csvwrite`
 - [x] File system: `exist` for files/folders, `isfile`, `isfolder`, `isdir`, `is_absolute_filename`, `make_absolute_filename`, `dir`, `ls`, `glob`, `pwd`, `cd`, `mkdir`, `rmdir`, `delete`, `unlink`, `copyfile`, `movefile`, `rename`, `tempdir`, `tempname`, `fullfile`, `fileparts`, `filesep`, `pathsep`
 - [x] Environment and system: `getenv`, `setenv`, `putenv`, `unsetenv` (interpreter-local), `computer`, `ispc`, `isunix`, `ismac`, `nproc`, `getpid`, `version`, `OCTAVE_VERSION`
 - [x] Search path: `addpath`, `rmpath`, `path`, `genpath`, `run`, `source`; unknown names are resolved lazily from `name.m` in the current directory, then the path
 - [x] Dates and times (UTC): `clock`, `cputime`, `date`, `now`, `datenum`, `datevec`, `datestr`, `weekday`, `etime`, `calendar`, `eomday`, `is_leap_year`, `addtodate`
-- [ ] Binary MAT-file and HDF5 `save`/`load`, `textscan` format details beyond `%f`/`%d`/`%s`, `which`, local time zones, `system`/`popen`
+- [ ] MAT v4 and v7.3/HDF5 `save`/`load`, sparse MAT arrays, `textscan` format details beyond `%f`/`%d`/`%s`, `which`, local time zones, `system`/`popen`
 - All file, file-system, environment and date-text functions are interpreter only; numeric date functions (`datenum`, `datevec`, `weekday`, `clock`, `etime`, ...) also transpile
 
 ## Plotting

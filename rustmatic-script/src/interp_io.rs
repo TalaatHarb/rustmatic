@@ -934,6 +934,29 @@ impl Interpreter {
             }
             "importdata" => {
                 let f = str_at(args, 0, name)?;
+                if Path::new(&f).extension().is_some_and(|ext| ext.eq_ignore_ascii_case("mat")) {
+                    let mut loaded = self.io_load(&[Value::Str(f)], 1)?;
+                    let mut output = loaded.remove(0);
+                    if let Value::Struct(s) = &mut output {
+                        let keep: Vec<usize> = s.elems[0].iter().enumerate().filter_map(|(i, v)| {
+                            let empty = match v {
+                                Value::Num(m) => m.is_empty(),
+                                Value::Cx(c) => c.re.is_empty(),
+                                Value::Str(s) => s.is_empty(),
+                                Value::Cell(c) => c.data.is_empty(),
+                                Value::Struct(s) => s.elems.is_empty(),
+                                Value::Func(_) => false,
+                            };
+                            (!empty).then_some(i)
+                        }).collect();
+                        s.fields = keep.iter().map(|&i| s.fields[i].clone()).collect();
+                        s.elems[0] = keep.iter().map(|&i| s.elems[0][i].clone()).collect();
+                        if s.fields.len() == 1 {
+                            output = s.elems[0].remove(0);
+                        }
+                    }
+                    return Ok(Some(vec![output, Value::num(f64::NAN), Value::num(0.0)]));
+                }
                 let text = self.read_text_file(&f, name)?;
                 let sep = match args.get(1) {
                     Some(v) => format::unescape(&v.text()?).chars().next(),
@@ -975,6 +998,7 @@ impl Interpreter {
     fn io_save(&mut self, args: &[Value]) -> RResult<Vec<Value>> {
         let words = args.iter().map(|a| a.text()).collect::<RResult<Vec<_>>>()?;
         let (mut ascii, mut double, mut tabs, mut append, mut struct_mode) = (false, false, false, false, false);
+        let mut mat_format = None;
         let mut names = vec![];
         let mut file = None;
         for w in &words {
@@ -984,12 +1008,20 @@ impl Interpreter {
                 "-tabs" => tabs = true,
                 "-append" => append = true,
                 "-struct" => struct_mode = true,
+                "-mat" | "-mat7-binary" | "-v7" | "-7" => mat_format = Some(matio_rs::pure::Compression::Zlib),
+                "-mat-binary" | "-mat6-binary" | "-v6" | "-6" => mat_format = Some(matio_rs::pure::Compression::None),
+                "-v7.3" | "-7.3" | "-hdf5" | "-v4" | "-4" | "-mat4-binary" | "-binary" => {
+                    return err(format!("save: unsupported format option '{w}'"));
+                }
                 o if o.starts_with('-') => {}
                 other if file.is_none() => file = Some(other.to_string()),
                 other => names.push(other.to_string()),
             }
         }
         let Some(file) = file else { return err("save: no filename specified") };
+        if ascii && mat_format.is_some() {
+            return err("save: conflicting format options");
+        }
         let mut vars = self.frames.last().unwrap().vars.clone();
         vars.retain(|k, _| !super::runtime::is_temp(k));
         let mut selected: Vec<(String, Value)> = vec![];
@@ -1021,6 +1053,36 @@ impl Interpreter {
                     }
                 }
             }
+        }
+        let existing = if append && Path::new(&file).exists() {
+            Some(fs::read(&file).map_err(|e| ScriptError::runtime(format!("save: unable to read '{file}': {}", io_msg(&e))))?)
+        } else {
+            None
+        };
+        let existing_mat = existing.as_ref().is_some_and(|b| b.starts_with(b"MATLAB"));
+        if existing.as_ref().is_some_and(|b| b.starts_with(b"MATLAB 7.3 MAT-file") || b.starts_with(b"Octave-1-") || b.starts_with(&[0x89, b'H', b'D', b'F'])) {
+            return err("save: cannot append to an unsupported binary format");
+        }
+        if append && existing.is_some() && (existing_mat && ascii || !existing_mat && mat_format.is_some()) {
+            return err("save: cannot append to a file in a different format");
+        }
+        if existing_mat && mat_format.is_none() {
+            mat_format = Some(matio_rs::pure::Compression::Zlib);
+        }
+        if let Some(compression) = mat_format {
+            let mut mat = match existing {
+                Some(ref bytes) => matio_rs::pure::MatFile::from_bytes(bytes)
+                    .map_err(|e| ScriptError::runtime(format!("save: unable to read MAT file '{file}': {e}")))?,
+                None => matio_rs::pure::MatFile::new(),
+            }.compression(compression);
+            for (name, value) in &selected {
+                mat.insert(name, super::mat::to_mat(value, name)?)
+                    .map_err(|e| ScriptError::runtime(format!("save: MAT variable '{name}': {e}")))?;
+            }
+            let bytes = mat.to_bytes().map_err(|e| ScriptError::runtime(format!("save: unable to encode MAT file '{file}': {e}")))?;
+            fs::write(&file, bytes)
+                .map_err(|e| ScriptError::runtime(format!("save: unable to open output file '{file}': {}", io_msg(&e))))?;
+            return Ok(vec![]);
         }
         let mut text = String::new();
         if ascii {
@@ -1070,8 +1132,23 @@ impl Interpreter {
             .or_else(|| if Path::new(&file).extension().is_none() { self.find_file(&format!("{file}.mat")).filter(|p| p.is_file()) } else { None });
         let Some(path) = path else { return err(format!("load: unable to find file {file}")) };
         let bytes = fs::read(&path).map_err(|e| ScriptError::runtime(format!("load: unable to open input file '{file}': {}", io_msg(&e))))?;
-        if bytes.starts_with(b"MATLAB") || bytes.starts_with(b"Octave-1-") || bytes.starts_with(&[0x89, b'H', b'D', b'F']) {
-            return err(format!("load: '{file}' is a binary file; only text and ASCII formats are supported"));
+        if !force_ascii && bytes.starts_with(b"MATLAB") && !bytes.starts_with(b"MATLAB 7.3 MAT-file") {
+            let mat = matio_rs::pure::MatFile::from_bytes(&bytes)
+                .map_err(|e| ScriptError::runtime(format!("load: unable to read MAT file '{file}': {e}")))?;
+            let vars = mat.iter()
+                .filter(|(n, _)| names.is_empty() || names.iter().any(|p| wildcard(p, n)))
+                .map(|(n, v)| Ok((n.to_string(), super::mat::from_mat(v, n)?)))
+                .collect::<RResult<Vec<_>>>()?;
+            if nargout > 0 {
+                return Ok(vec![Value::Struct(StructArray::from_fields(vars))]);
+            }
+            for (n, v) in vars {
+                self.vars().insert(n, v);
+            }
+            return Ok(vec![]);
+        }
+        if bytes.starts_with(b"MATLAB 7.3 MAT-file") || bytes.starts_with(b"Octave-1-") || bytes.starts_with(&[0x89, b'H', b'D', b'F']) {
+            return err(format!("load: unsupported binary format in '{file}'"));
         }
         let text = String::from_utf8_lossy(&bytes).into_owned();
         if force_ascii || !fio::is_octave_text(&text) {

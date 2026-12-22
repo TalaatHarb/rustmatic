@@ -13,7 +13,7 @@ installs as an app (PWA), and works offline after the first visit.
 
 ## Get started from source
 
-Install Rust 1.85 or newer (edition 2024), clone this repository, and run these
+Install Rust 1.88 or newer (edition 2024), clone this repository, and run these
 commands from the workspace root:
 
 ```sh
@@ -125,6 +125,26 @@ The examples runner redirects figures to `target/examples-output`.
 
 <img src="img/SVG_PLOT.PNG" alt="SVG figure written by fft_complex.m: spectrum magnitude and phase subplots" width="480">
 
+### MAT files
+
+`save` defaults to Octave text, regardless of the filename extension. Use `-v7` or `-mat`
+for compressed MATLAB Level 5 files, or `-v6` for uncompressed files. `load` detects
+supported MAT files automatically:
+
+```octave
+a = [1 2; 3 4]; label = 'example';
+save('-v7', 'data.mat', 'a', 'label');
+clear a label;
+load('data.mat', 'a');          % loads a into the workspace
+s = load('data.mat', 'label');  % returns selected variables as struct fields
+```
+
+Command syntax, wildcard variable names, `-struct`, and `-append` are supported. Real and
+complex numeric arrays, character rows, cells, and structs are supported; integer and logical
+arrays load as doubles. MAT v4, v7.3/HDF5, sparse arrays, N-D arrays, MATLAB objects and
+function handles are unsupported. Multi-row character arrays load as column cell arrays of
+strings. See the [function reference](docs/FUNCTIONS.md) and [browser limitations](web/README.md#mat-files).
+
 ## Workspace layout and conventions
 
 | Crate | Role |
@@ -147,7 +167,10 @@ Rules of thumb:
 `web/` is a React + Vite single-page editor (file tree, tabs, console, workspace, figures, transpile
 to Rust) that runs scripts in the browser through the `rustmatic-wasm` module and
 `@bjorn3/browser_wasi_shim`. Project files are mirrored into the module's in-memory WASI file
-system, so `fopen`, `save`/`load` and sibling function files work as on the desktop.
+system, so `fopen`, `save`/`load` and sibling function files work within that filesystem.
+Browser projects store text only: binary MAT files cannot be imported or retained in the
+project. Use `/tmp` for binary MAT files shared between runs in the current worker; they are
+lost when the worker restarts.
 
 ```sh
 rustup target add wasm32-wasip1
@@ -169,7 +192,7 @@ builds the wasm module and the site and serves them with nginx; the Kubernetes m
 - Full function reference: [docs/FUNCTIONS.md](docs/FUNCTIONS.md).
 
 - I/O: `disp`, `printf`, `fprintf`, `sprintf`, `input`, `num2str`, `mat2str`, `error`, `warning`; auto-display of unsuppressed expressions in Octave format.
-- Files and system: file handles (`fopen fclose fgetl fgets fread fwrite fseek ftell feof`, `fprintf` to files, `fscanf sscanf textscan textread fileread importdata`), `save`/`load` (command and function syntax, Octave text format only), `dlmread dlmwrite csvread csvwrite`, file-system functions (`exist` for files, `isfile isfolder dir ls pwd cd mkdir delete copyfile movefile fullfile fileparts tempdir`), `getenv`/`setenv` (interpreter-local), `computer ispc version`, and dates (`clock now datenum datevec datestr weekday etime calendar addtodate`, UTC). Interpreter only, apart from the numeric date functions.
+- Files and system: file handles (`fopen fclose fgetl fgets fread fwrite fseek ftell feof`, `fprintf` to files, `fscanf sscanf textscan textread fileread importdata`), `save`/`load` (command and function syntax, Octave text and MATLAB Level 5 formats), `dlmread dlmwrite csvread csvwrite`, file-system functions (`exist` for files, `isfile isfolder dir ls pwd cd mkdir delete copyfile movefile fullfile fileparts tempdir`), `getenv`/`setenv` (interpreter-local), `computer ispc version`, and dates (`clock now datenum datevec datestr weekday etime calendar addtodate`, UTC). Interpreter only, apart from the numeric date functions.
 - Search path: `addpath`, `rmpath`, `path`, `genpath`, `run`, `source`; an unknown name `f` is loaded lazily from `f.m` in the current directory, then from the path.
 - Control flow: `if/elseif/else`, `while`, `do ... until`, `for`, `switch`, `break/continue/return`, `try/catch` (`catch ME` gives a struct with `message`, `identifier`, `stack`), user functions (also in sibling `.m` files), `+=`, `x++`.
 - Evaluation and errors: `eval` (with a catch string), `evalc`, `evalin`, `assignin`, `error(id, fmt, ...)`, `MException`, `throw`, `rethrow`, `lasterr`, `assert`, `validateattributes`, `narginchk`, `inputname`, `nthargout`, `rng`. Interpreter only.
@@ -191,7 +214,9 @@ integer types. Integer types are emulated: `int8`..`uint64` round and saturate b
 store doubles, so `class(int8(3))` is `'double'` and later arithmetic is ordinary
 double arithmetic; `single` only rounds to `f32` precision. There is no separate logical
 type: 0/1 arrays whose length matches the indexed extent act as masks. `save`/`load`
-read and write only the Octave text format (no binary MAT or HDF5 files), and plots
+support Octave text and MATLAB Level 5 MAT files, but not MAT v4, v7.3/HDF5 or sparse
+arrays. `save` defaults to Octave text even for a `.mat` extension; use `-v7` or `-v6`
+to write MATLAB format. Plots
 are written only as SVG. `containers.Map`, `inputParser`, `string` objects, classdef
 classes and `typecast` are not supported. The transpiler accepts every syntactically valid
 script; scripts outside the numeric subset need the `rustmatic-script` crate at

@@ -2,6 +2,7 @@
 // script created, changed or deleted.
 import { Directory, File, type Inode } from '@bjorn3/browser_wasi_shim';
 import type { FileChanges } from '../project/vfs';
+import { decodeText } from '../project/zip';
 
 /** Root entries owned by the runtime rather than the project (never synced back). */
 export const RUNTIME_DIRS = new Set(['tmp']);
@@ -78,15 +79,12 @@ export function collectChanges(root: Directory, snapshot: Snapshot): FileChanges
   const now = listFiles(root);
   const written: Record<string, string> = {};
   const skipped: string[] = [];
-  const strict = new TextDecoder('utf-8', { fatal: true });
   for (const [path, data] of now) {
     const before = snapshot.get(path);
     if (before && sameBytes(before, data)) continue;
-    try {
-      written[path] = strict.decode(data);
-    } catch {
-      skipped.push(path);
-    }
+    const text = decodeText(data);
+    if (text === null) skipped.push(path);
+    else written[path] = text;
   }
   const deleted = [...snapshot.keys()].filter((p) => !now.has(p));
   return { written, deleted, skipped };

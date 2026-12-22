@@ -90,6 +90,51 @@ fn save_and_load_text_format() {
 }
 
 #[test]
+fn mat_level5_round_trip_and_append() {
+    let d = temp_dir("mat_roundtrip");
+    let src = format!(
+        "a = [1 2 3; 4 5 6]; z = [1+2i 3+4i; 5+6i 7+8i]; s = 'hello';
+         c = {{a, 'x'; 9, z}}; st(1).p = 10; st(2).p = 20;
+         save('-v7', '{d}/vars.mat', 'a', 'z', 's', 'c', 'st');
+         a = 42; extra = 88; save('-append', '{d}/vars.mat', 'a', 'extra');
+         clear a z s c st extra
+         load {d}/vars.mat z c st extra
+         disp(imag(z)); disp(c{{1,1}}); disp(c{{2,1}}); disp(st(2).p); disp(extra);
+         S = load('{d}/vars.mat', 'a', 's'); disp(S.a); disp(S.s);
+         save('-v6', '{d}/uncompressed.mat', '-struct', 'S');"
+    );
+    assert_eq!(run(&src), "   2   4\n   6   8\n   1   2   3\n   4   5   6\n9\n20\n88\n42\nhello\n");
+    for path in ["vars.mat", "uncompressed.mat"] {
+        let bytes = std::fs::read(format!("{d}/{path}")).unwrap();
+        assert!(bytes.starts_with(b"MATLAB 5.0 MAT-file"));
+        let mat = matio_rs::pure::MatFile::from_bytes(&bytes).unwrap();
+        assert_eq!(mat.var::<f64>("a").unwrap(), 42.0);
+    }
+    assert_eq!(run(&format!(
+        "a = [1 2]; save('-v7', '{d}/single.mat', 'a'); [x, delim, h] = importdata('{d}/single.mat');
+         disp(x); disp(isnan(delim)); disp(h); S = importdata('{d}/uncompressed.mat'); disp(S.a);"
+    )), "   1   2\n1\n0\n42\n");
+}
+
+#[test]
+fn loads_external_compressed_mat_and_rejects_unsupported_values() {
+    let d = temp_dir("mat_external");
+    std::fs::write(format!("{d}/external.mat"), include_bytes!("fixtures/scipy_level5.mat")).unwrap();
+    let src = format!(
+        "S = load('{d}/external.mat', 'a', 'z', 'cell', 'st', 'flag', 'empty');
+         disp(S.a); disp(imag(S.z)); disp(S.cell{{2,1}}); disp(S.cell{{1,2}}); disp(S.st.val); disp(S.st.label);
+         disp(S.flag); disp(size(S.empty));"
+    );
+    assert_eq!(run(&src), "   1   2   3\n   4   5   6\n   2   4\n   6   8\nleft\nright\n19\ntest\n   1   0\n   0   3\n");
+    assert!(run_err(&format!("load('{d}/external.mat', 'nd')")).contains("N-D arrays are not supported"));
+    let before = std::fs::read(format!("{d}/external.mat")).unwrap();
+    assert!(run_err(&format!("f = @sin; save('-v7', '-append', '{d}/external.mat', 'f')")).contains("function handles are not supported"));
+    assert_eq!(std::fs::read(format!("{d}/external.mat")).unwrap(), before);
+    assert!(run_err(&format!("save('-v7.3', '{d}/bad.mat')")).contains("unsupported format option"));
+    assert!(run_err(&format!("a=1; save('-ascii', '-append', '{d}/external.mat', 'a')")).contains("different format"));
+}
+
+#[test]
 fn delimited_files() {
     let d = temp_dir("dlm");
     let src = format!(

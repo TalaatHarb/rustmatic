@@ -2,7 +2,7 @@
 
 ## Build and test
 
-- Rust 1.85+ and edition 2024 are required.
+- Rust 1.88+ and edition 2024 are required.
 - Run `cargo build` and `cargo test` from the workspace root to build and test everything.
 - Build the complete workspace: `cargo build`
 - Run the complete test suite: `cargo test --workspace`
@@ -23,6 +23,18 @@
   - `cargo run -p rustmatic-script -- run path/to/script.m`
   - `cargo run -p rustmatic-script -- transpile path/to/script.m [output.rs]`
 - The editor entry point is `cargo run -p rustmatic-editor -- [file.m|folder]`.
+- For changes affecting the interpreter, shared core, dependencies, WASM or web editor,
+  verify the affected behavior in the WASM/web editor setup as well as native tests. Build
+  with `npm run build:wasm` in `web/`, run the WASM smoke test with
+  `node rustmatic-wasm/smoke.mjs target/wasm32-wasip1/wasm/rustmatic_wasm.wasm` from
+  the workspace root, and run the relevant web tests; use `npm run lint` and `npm run build`
+  for web changes. Add focused WASM/web regression coverage when behavior changes.
+- For new or changed numeric functions, compare results and relevant edge cases against
+  real GNU Octave, with appropriate floating-point tolerances. Add or update compatibility
+  cases in `rustmatic-octave-compat` where practical; enable comparisons with
+  `RUSTMATIC_OCTAVE_TESTS=1` and set `RUSTMATIC_OCTAVE` if Octave is not on `PATH`.
+  See `rustmatic-octave-compat/README.md` for commands and limitations. Report when
+  Octave or WASM/web verification cannot be run.
 
 There is no dedicated repository lint configuration or lint script. Release builds use
 `cargo build --release --target <target> -p rustmatic-script -p rustmatic-editor`.

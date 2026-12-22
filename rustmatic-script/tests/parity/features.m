@@ -1,3 +1,8 @@
+%%%% case feature_mat_io
+a = [1 2; 3 4]; c = {a, 'hi'}; z = 2+3i;
+save -v7 mat_parity.mat a c z
+clear a c z
+S = load('mat_parity.mat'); disp(S.a); disp(S.c{2}); disp(imag(S.z));
 %%%% case feature_try_in_loops
 for k = 1:5
   try

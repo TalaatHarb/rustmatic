@@ -1877,7 +1877,7 @@ dependencies = [
 
 [[package]]
 name = "rustmatic"
-version = "0.0.9"
+version = "0.1.0"
 dependencies = [
  "ndarray",
  "regex",
@@ -1885,7 +1885,7 @@ dependencies = [
 
 [[package]]
 name = "rustmatic-editor"
-version = "0.0.9"
+version = "0.1.0"
 dependencies = [
  "arboard",
  "ratatui",
@@ -1894,7 +1894,7 @@ dependencies = [
 
 [[package]]
 name = "rustmatic-examples"
-version = "0.0.9"
+version = "0.1.0"
 dependencies = [
  "rustmatic",
  "rustmatic-script",
@@ -1902,7 +1902,7 @@ dependencies = [
 
 [[package]]
 name = "rustmatic-octave-compat"
-version = "0.0.9"
+version = "0.1.0"
 dependencies = [
  "mocktave",
  "rustmatic-script",
@@ -1910,7 +1910,7 @@ dependencies = [
 
 [[package]]
 name = "rustmatic-script"
-version = "0.0.9"
+version = "0.1.0"
 dependencies = [
  "matio-rs",
  "rustmatic",
@@ -1918,7 +1918,7 @@ dependencies = [
 
 [[package]]
 name = "rustmatic-wasm"
-version = "0.0.9"
+version = "0.1.0"
 dependencies = [
  "rustmatic-script",
 ]

@@ -10,7 +10,7 @@ members = [
 ]
 
 [workspace.package]
-version = "0.0.9"
+version = "0.1.0"
 edition = "2024"
 rust-version = "1.88"
 license = "Apache-2.0"
@@ -19,8 +19,8 @@ repository = "https://github.com/TalaatHarb/rustmatic"
 readme = "README.md"
 
 [workspace.dependencies]
-rustmatic = { path = "rustmatic", version = "0.0.9" }
-rustmatic-script = { path = "rustmatic-script", version = "0.0.9" }
+rustmatic = { path = "rustmatic", version = "0.1.0" }
+rustmatic-script = { path = "rustmatic-script", version = "0.1.0" }
 
 [profile.wasm]
 inherits = "release"

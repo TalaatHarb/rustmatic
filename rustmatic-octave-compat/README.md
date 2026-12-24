@@ -14,7 +14,8 @@ dev-dependency of this crate.
   and differing error messages are reported but pass). Cases using random numbers, clocks, the
   environment or plotting are skipped. Mismatches not listed in `known_mismatches.txt` fail; a
   Markdown report is written to `target/octave-compat/report.md`.
-- `tests/numeric_mocktave.rs` evaluates curated expressions with `mocktave` (which saves Octave's
+- `tests/numeric_mocktave.rs` evaluates curated expressions (including the `name | expression`
+  lines of `cases/numeric_*.txt`) with `mocktave` (which saves Octave's
   workspace) and with rustmatic, and compares the values with a relative tolerance of `1e-9`.
 
 Without `RUSTMATIC_OCTAVE_TESTS=1` the Octave parts print a note and pass, so

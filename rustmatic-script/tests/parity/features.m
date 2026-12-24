@@ -260,6 +260,56 @@ x = 1;
 %%%% case regression_parity_undefined_empty_for
 for k = [], end
 disp(k)
+%%%% case empty_for_numeric
+k = 7; n = 0;
+for k = zeros(0,3), n = n + 1; end
+disp(size(k))
+for k = zeros(3,0), n = n + 1; end
+disp(size(k))
+for k = 5:-1:9, n = n + 1; end
+disp(size(k))
+disp(n)
+for k = 1:3, end
+disp(k)
+%%%% case empty_for_containers
+n = 0;
+for k = cell(0,3), n++; end
+disp(class(k)), disp(size(k))
+for k = {}, n++; end
+disp(class(k)), disp(size(k))
+for k = '', n++; end
+disp(class(k)), disp(size(k))
+for k = struct([]), n++; end
+disp(class(k)), disp(size(k))
+disp(n)
+%%%% case empty_struct_arrays
+s = struct([])
+disp(s), disp(isempty(s)), disp(numel(s))
+s(2).a = 3; disp(size(s)), disp(s(2).a)
+disp(size(struct(zeros(0,3))))
+t = struct('a', {})
+disp(t), disp(fieldnames(t))
+u = struct(struct('b', 4)); disp(u.b)
+disp({}), disp(cell(0,3))
+%%%% case empty_string_size
+disp(size('')), disp(size("")), disp(size(strtrim('  ')))
+disp(size(num2str([]))), disp(size(ones(size(''))))
+disp(size('' + 1)), disp(size(['' '']))
+disp(isequal('', [])), disp(isempty('')), disp(sum(''))
+a = ''; a(3) = 'x'; disp(size(a))
+b = ''; b(end+1) = 'q'; disp(b)
+disp(['x' '' 'y'])
+%%%% case disp_output
+x = disp([1 2; 3 4]);
+printf('<%s>', x)
+y = disp('ab'); printf('<%s>%d\n', y, length(y))
+z = disp([]); printf('<%s>', z)
+c = disp({1}); printf('<%s>', c)
+s = disp(struct('a', 1)); printf('<%s>', s)
+printf('<%s>', disp(5))
+w = disp([1 2])
+n = 5; v = disp(n); disp(length(v))
+disp(n)
 %%%% case regression_parity_undefined_function_output
 function y = f(x)
   if x, y = 1; end

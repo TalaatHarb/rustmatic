@@ -129,6 +129,10 @@ pub fn call(name: &str, args: &[Matrix], nargout: usize) -> Result<Option<Vec<Ma
         return one(Matrix::from_elem((r, cc), c));
     }
     for dispatch in [
+        crate::linalg_more::dispatch,
+        crate::signal_more::dispatch,
+        crate::array_more::dispatch,
+        crate::numeric_more::dispatch,
         crate::special_functions::dispatch,
         crate::elementwise_more::dispatch,
         crate::matfun_extra::dispatch,
@@ -811,7 +815,16 @@ pub fn call(name: &str, args: &[Matrix], nargout: usize) -> Result<Option<Vec<Ma
         "triu" | "tril" => {
             need(name, args, 1)?;
             let a = &args[0];
-            one(Matrix::from_shape_fn(a.dim(), |(i, j)| if (name == "triu" && j >= i) || (name == "tril" && j <= i) { a[[i, j]] } else { 0.0 }))
+            let k = match args {
+                [_] => 0.0,
+                [_, k] if k.len() == 1 && k[[0, 0]].fract() == 0.0 => k[[0, 0]],
+                [_, _] => return Err(Error::new(format!("{name}: K must be an integer"))),
+                _ => return Err(Error::new(format!("Invalid call to {name}"))),
+            };
+            one(Matrix::from_shape_fn(a.dim(), |(i, j)| {
+                let d = j as f64 - i as f64;
+                if (name == "triu" && d >= k) || (name == "tril" && d <= k) { a[[i, j]] } else { 0.0 }
+            }))
         }
         "double" => { need(name, args, 1)?; one(args[0].clone()) }
         "logical" => { need(name, args, 1)?; one(args[0].mapv(|x| (x != 0.0) as u8 as f64)) }

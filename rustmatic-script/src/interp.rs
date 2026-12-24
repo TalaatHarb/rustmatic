@@ -30,6 +30,14 @@ mod plot_ext;
 mod sets;
 #[path = "interp_common.rs"]
 mod common;
+#[path = "interp_linalg_more.rs"]
+mod linalg_more;
+#[path = "interp_signal_more.rs"]
+mod signal_more;
+#[path = "interp_array_more.rs"]
+mod array_more;
+#[path = "interp_numeric_more.rs"]
+mod numeric_more;
 #[path = "interp_runtime.rs"]
 pub mod runtime;
 pub use cells::{CellArray, StructArray};
@@ -48,6 +56,11 @@ const INTERP_BUILTINS: &[&str] = &[
     "eig", "lu", "qr", "chol", "svd", "rank", "pinv", "null", "orth", "expm", "cond",
 ];
 
+/// Builtins of the `*_more` modules that never reach core dispatch.
+fn more_builtin(name: &str) -> bool {
+    [linalg_more::BUILTINS, signal_more::BUILTINS, array_more::BUILTINS, numeric_more::BUILTINS].iter().any(|l| l.contains(&name))
+}
+
 /// True when calling builtin `name` on real matrices may behave differently in the interpreter
 /// than in plain `rustmatic::builtin` dispatch (interpreter-level implementations, complex
 /// results, decompositions, ...). The numeric transpiler backend only emits calls for which this
@@ -63,6 +76,7 @@ pub(crate) fn intercepted_builtin(name: &str) -> bool {
         || plot_ext::PLOT_BUILTINS.contains(&name)
         || sets::SETS_BUILTINS.contains(&name)
         || common::COMMON_BUILTINS.contains(&name)
+        || more_builtin(name)
         || DECOMP.contains(&name)
         || matches!(name, "sqrt" | "log")
 }
@@ -136,6 +150,8 @@ impl Value {
         match self {
             Value::Num(m) => m.clone(),
             Value::Cx(c) => c.re.clone(),
+            // Strings carry no shape; Octave's empty strings are nearly always 0x0.
+            Value::Str(s) if s.is_empty() => Matrix::zeros((0, 0)),
             Value::Str(s) => rustmatic::row(s.chars().map(|c| c as u32 as f64).collect()),
             Value::Func(_) => Matrix::zeros((0, 0)),
             Value::Cell(c) => Matrix::zeros((c.rows, c.cols)),
@@ -305,7 +321,7 @@ impl Interpreter {
     fn exist_code(&self, name: &str) -> f64 {
         if self.lookup(name).is_some() { 1.0 }
         else if self.functions.contains_key(name) { if self.function_from_file(name) { 2.0 } else { 103.0 } }
-        else if INTERP_BUILTINS.contains(&name) || functional::FUNCTIONAL_BUILTINS.contains(&name) || strings::STRING_BUILTINS.contains(&name) || numeric_ext::NUMERIC_EXT_BUILTINS.contains(&name) || cells::CELL_BUILTINS.contains(&name) || io_ext::IO_BUILTINS.contains(&name) || plot_ext::PLOT_BUILTINS.contains(&name) || sets::SETS_BUILTINS.contains(&name) || common::COMMON_BUILTINS.contains(&name) || !matches!(builtin::call(name, &[], 0), Ok(None)) { 5.0 }
+        else if more_builtin(name) || INTERP_BUILTINS.contains(&name) || functional::FUNCTIONAL_BUILTINS.contains(&name) || strings::STRING_BUILTINS.contains(&name) || numeric_ext::NUMERIC_EXT_BUILTINS.contains(&name) || cells::CELL_BUILTINS.contains(&name) || io_ext::IO_BUILTINS.contains(&name) || plot_ext::PLOT_BUILTINS.contains(&name) || sets::SETS_BUILTINS.contains(&name) || common::COMMON_BUILTINS.contains(&name) || !matches!(builtin::call(name, &[], 0), Ok(None)) { 5.0 }
         else { self.exist_file(name) }
     }
 
@@ -428,6 +444,11 @@ impl Interpreter {
             },
             Stmt::For { var, range, body } => {
                 let r = self.eval(range)?;
+                // A loop that never runs leaves the whole empty value in its variable.
+                if r.matrix().is_empty() {
+                    self.assign(var, r)?;
+                    return Ok(Flow::Normal);
+                }
                 if let Value::Cell(_) | Value::Struct(_) = &r {
                     let cols = r.matrix().ncols();
                     for j in 0..cols {
@@ -444,8 +465,7 @@ impl Interpreter {
                 let is_str = matches!(r, Value::Str(_));
                 let m = r.matrix();
                 let im = if let Value::Cx(c) = &r { Some(c.im.clone()) } else { None };
-                let cols = if m.is_empty() { 0 } else { m.ncols() };
-                for j in 0..cols {
+                for j in 0..m.ncols() {
                     let col = rustmatic::column(&m, j);
                     let v = match &im {
                         Some(im) => Value::from_complex(CMatrix { re: col, im: rustmatic::column(im, j) }),
@@ -500,7 +520,7 @@ impl Interpreter {
     fn command(&mut self, name: &str, args: &[String]) -> RResult<()> {
         let arg = args.first().map(String::as_str).unwrap_or("");
         match name {
-            "hold" | "grid" | "axis" | "close" => {
+            "hold" | "grid" | "axis" | "close" | "which" => {
                 let vals: Vec<Value> = args.iter().map(|a| Value::Str(a.clone())).collect();
                 self.call(name, vals, 0)?;
             }
@@ -537,7 +557,7 @@ impl Interpreter {
             let src = self.func_src.get(name).cloned().unwrap_or_else(|| format!("function {}", f.name));
             return Ok(format!("{name} is the command-line function:\n\n{src}\n\n"));
         }
-        if INTERP_BUILTINS.contains(&name) || functional::FUNCTIONAL_BUILTINS.contains(&name) || strings::STRING_BUILTINS.contains(&name) || numeric_ext::NUMERIC_EXT_BUILTINS.contains(&name) || cells::CELL_BUILTINS.contains(&name) || io_ext::IO_BUILTINS.contains(&name) || plot_ext::PLOT_BUILTINS.contains(&name) || sets::SETS_BUILTINS.contains(&name) || common::COMMON_BUILTINS.contains(&name) || !matches!(builtin::call(name, &[], 0), Ok(None)) {
+        if more_builtin(name) || INTERP_BUILTINS.contains(&name) || functional::FUNCTIONAL_BUILTINS.contains(&name) || strings::STRING_BUILTINS.contains(&name) || numeric_ext::NUMERIC_EXT_BUILTINS.contains(&name) || cells::CELL_BUILTINS.contains(&name) || io_ext::IO_BUILTINS.contains(&name) || plot_ext::PLOT_BUILTINS.contains(&name) || sets::SETS_BUILTINS.contains(&name) || common::COMMON_BUILTINS.contains(&name) || !matches!(builtin::call(name, &[], 0), Ok(None)) {
             return Ok(format!("{name} is a built-in function\n"));
         }
         Err(ScriptError::runtime(format!("type: '{name}' undefined")))
@@ -1105,9 +1125,42 @@ impl Default for Interpreter {
 }
 
 impl Interpreter {
+    /// Dispatches to the `*_more` modules; `None` continues with the other builtins.
+    fn call_more(&mut self, name: &str, args: &[Value], nargout: usize) -> RResult<Option<Vec<Value>>> {
+        type Call = fn(&mut Interpreter, &str, &[Value], usize) -> RResult<Option<Vec<Value>>>;
+        type Names = &'static [&'static str];
+        const MODULES: [(Names, Names, Names, Call); 4] = [
+            (linalg_more::BUILTINS, linalg_more::MIXED, linalg_more::REAL_ONLY, Interpreter::call_linalg_more),
+            (signal_more::BUILTINS, signal_more::MIXED, signal_more::REAL_ONLY, Interpreter::call_signal_more),
+            (array_more::BUILTINS, array_more::MIXED, array_more::REAL_ONLY, Interpreter::call_array_more),
+            (numeric_more::BUILTINS, numeric_more::MIXED, numeric_more::REAL_ONLY, Interpreter::call_numeric_more),
+        ];
+        // The third output of `mode` is a cell array, which the core cannot represent.
+        if name == "mode" && nargout > 2 {
+            return self.call_numeric_more(name, args, nargout);
+        }
+        let other = args.iter().find(|a| !matches!(a, Value::Num(_)));
+        for (always, mixed, real_only, call) in MODULES {
+            if let Some(v) = other.filter(|_| real_only.contains(&name)) {
+                return Err(ScriptError::runtime(match v {
+                    Value::Cx(_) => format!("{name}: complex arguments are not supported"),
+                    Value::Str(_) => format!("{name}: string arguments are not supported"),
+                    v => format!("{name}: wrong type argument '{}'", cells::type_desc(v)),
+                }));
+            }
+            if always.contains(&name) || (other.is_some() && mixed.contains(&name)) {
+                return call(self, name, args, nargout);
+            }
+        }
+        Ok(None)
+    }
+
     fn call(&mut self, name: &str, args: Vec<Value>, nargout: usize) -> RResult<Vec<Value>> {
         if let Some(f) = self.functions.get(name).cloned() {
             return self.call_user(&f, args, nargout);
+        }
+        if let Some(r) = self.call_more(name, &args, nargout)? {
+            return Ok(r);
         }
         if let Some(r) = self.call_common(name, &args, nargout)? {
             return Ok(r);
@@ -1361,6 +1414,7 @@ impl Interpreter {
                     Value::Func(h) => format!("{}\n", format_handle(h)),
                     other => cells::disp_container(other).unwrap_or_default(),
                 };
+                if name == "disp" && nargout > 0 { return Ok(Some(vec![Value::Str(text)])); }
                 self.write(&text)?;
                 none
             }

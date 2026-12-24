@@ -35,6 +35,16 @@ describe.skipIf(!existsSync(wasmPath))('rustmatic.wasm', () => {
     }
   });
 
+  it('runs the extended numeric functions', async () => {
+    const { engine } = await load();
+    const { result } = engine.exec(
+      "disp(tril([1 2; 3 4], -1)); disp(real(ifft2(fft2([1 2; 3 4])))); disp(gallery('minij', 2)); disp(quantile([1 2 3 4], 0.5, 2, 7)); [m, f, c] = mode([1 1 2 2]); disp(c{1}')",
+      {},
+    );
+    expect(result.error).toBeNull();
+    expect(result.output).toBe('   0   0\n   3   0\n   1   2\n   3   4\n   1   1\n   1   2\n2.5000\n   1   2\n');
+  });
+
   it('returns figures and syncs written files', async () => {
     const { engine } = await load();
     const files = defaultProject().files;

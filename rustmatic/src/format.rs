@@ -250,7 +250,7 @@ pub fn matrix_body(m: &Matrix) -> String {
 
 /// What `disp(x)` prints.
 pub fn disp_matrix(m: &Matrix) -> String {
-    if m.is_empty() { return String::new(); }
+    if m.is_empty() { return format!("[]({}x{})\n", m.nrows(), m.ncols()); }
     if m.len() == 1 { return format!("{}\n", scalar_text(m[[0, 0]])); }
     matrix_body(m)
 }
@@ -318,6 +318,7 @@ mod tests {
         assert_eq!(display_matrix("x", &array![[1.0, 2.0], [3.0, 40.0]]), "x =\n\n    1    2\n    3   40\n\n");
         assert_eq!(display_matrix("x", &row(vec![1.5, 2.5])), "x =\n\n   1.5000   2.5000\n\n");
         assert_eq!(display_matrix("x", &Matrix::zeros((0, 3))), "x = [](0x3)\n");
+        assert_eq!(disp_matrix(&Matrix::zeros((0, 3))), "[](0x3)\n");
         assert_eq!(disp_matrix(&row(vec![-1.0, 2.0])), "  -1   2\n");
     }
 

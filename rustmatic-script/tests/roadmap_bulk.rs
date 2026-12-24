@@ -26,7 +26,9 @@ fn rejects_invalid_real_and_bandwidth_calls() {
         "isbanded(eye(2), -1, 1)",
         "isbanded(eye(2), 1.5, 1)",
         "[a, b] = reallog(1)",
-        "bandwidth(eye(2), 'upper')",
+        "bandwidth(eye(2), 'middle')",
+        "tril(eye(2), 0.5)",
+        "triu(eye(2), 1, 2)",
     ] {
         assert!(run_to_string(src).is_err(), "{src}");
     }
@@ -68,7 +70,6 @@ fn rejects_unsupported_grid_and_polynomial_forms() {
         "meshgrid([1 2; 3 4])",
         "meshgrid(1, 2, 3)",
         "[a, b, c] = ndgrid([1 2])",
-        "logspace(0, Inf)",
         "polyvalm([1 2], [1 2])",
         "deconv([1 2], [0 1])",
         "polyaffine([1 2], [0 0])",

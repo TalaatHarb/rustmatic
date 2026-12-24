@@ -12,9 +12,6 @@ disp(isequal(detrend([1 3 5], 0), [-2 0 2]));
     for src in [
         "filter(1, 0, [1 2])",
         "filter(1, 1, [1 2], 1)",
-        "[a,b] = filter(1, 1, [1 2])",
-        "detrend([1 2], 2)",
-        "filter(1+2i, 1, 3)",
     ] {
         assert!(run_to_string(src).is_err(), "{src}");
     }

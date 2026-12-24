@@ -200,7 +200,7 @@ containers. Numeric type predicates such as `isnumeric` return 0; other numeric 
 | `cell` | `cell(n)`, `cell(m, n)`, `cell([m n])` | Cell array of empty matrices. | | No (runtime) |
 | `iscell` `isstruct` | `iscell(x)` | 1 for a cell array / struct. | | No (runtime) |
 | `iscellstr` | `iscellstr(c)` | 1 if every element of the cell array is a string. | | No (runtime) |
-| `struct` | `s = struct()`, `struct('f1', v1, 'f2', v2, ...)` | Builds a struct; cell-array values create a struct array of the same size (a scalar cell or non-cell value is shared). Use `{{...}}` to store a cell in a field. | | No (runtime) |
+| `struct` | `s = struct()`, `struct([])`, `struct('f1', v1, 'f2', v2, ...)` | Builds a struct; cell-array values create a struct array of the same size (a scalar cell or non-cell value is shared). Use `{{...}}` to store a cell in a field. | | No (runtime) |
 | `fieldnames` | `f = fieldnames(s)` | Field names as a column cell array, in creation order. | | No (runtime) |
 | `numfields` | `numfields(s)` | Number of fields (0 for non-structs). | | No (runtime) |
 | `isfield` | `isfield(s, name)`, `isfield(s, {n1, n2})` | 1 if the field exists; a cell of names gives a 0/1 matrix. | | No (runtime) |
@@ -236,6 +236,8 @@ All functions in this section are interpreter-only (rejected by the transpiler).
 | `cellfun` | `[A, ...] = cellfun(f, C, D, ..., ['UniformOutput', tf][, 'ErrorHandler', h])` | Applies `f` (a handle or a function name such as `'isempty'`, `'length'`) to the contents of each cell. | Same options as `arrayfun`. | No |
 | `structfun` | `[A, ...] = structfun(f, S[, 'UniformOutput', tf][, 'ErrorHandler', h])` | Applies `f` to every field value of a scalar struct; uniform results form a column, otherwise a struct with the same fields. | | No |
 | `bsxfun` | `C = bsxfun(f, A, B)` | Applies a binary function with singleton expansion. | | No |
+| `spfun` | `spfun(f, S)` | Applies `f` to the non-zero elements only. | Result is a full matrix. | No |
+| `vectorize` | `vectorize(f)` | Converts the operators of a string or anonymous function to elementwise ones. | | No |
 | `accumarray` | see [Construction](#construction-and-manipulation) | Accepts `@fn` as reducer. | | Partial |
 | Operator functions | `plus minus times rdivide ldivide mtimes mrdivide mldivide power mpower eq ne lt le gt ge and or` `(a, b)`; `not uminus uplus transpose ctranspose` `(a)` | Function forms of `+ - .* ./ .\ * / \ .^ ^ == ~= < <= > >= & \| ! -x +x .' '`. | Exactly 1 or 2 arguments. | No |
 
@@ -334,6 +336,7 @@ domain give `NaN` (core `asin`, `acos`, `acosh`, `atanh`) or an error (the funct
 |---|---|---|---|---|
 | `floor` `ceil` | `floor(x)` | Round toward −∞ / +∞. | | Yes |
 | `round` | `round(x)`, `round(x, n)`, `round(x, n, 'significant')` | Round to nearest, halves away from zero; with `n`, to `n` decimal places (negative `n` rounds to tens, hundreds, ...) or `n` significant digits. | | Yes (no `'significant'`) |
+| `roundb` | `roundb(x)` | Rounds to nearest, halves to even. | | Yes (real) |
 | `fix` | `fix(x)` | Round toward zero. | | Yes |
 | `chop` | `chop(x, ndigits[, base])` | Rounds to `ndigits` significant digits in `base` (default 10). | | Yes |
 | `gcd` `lcm` | `gcd(a, b)` | Greatest common divisor / least common multiple (elementwise). | Two arguments only. | Yes |
@@ -342,6 +345,7 @@ domain give `NaN` (core `asin`, `acos`, `acosh`, `atanh`) or an error (the funct
 | `bincoeff` | `bincoeff(n, k)` | Generalized binomial coefficient (real `n`), elementwise. | | Yes |
 | `isprime` | `isprime(x)` | 1 where `x` is a prime. | | Yes |
 | `primes` | `primes(n)` | Row of primes `<= n`. | | Yes |
+| `list_primes` | `list_primes(n)` | Row of the first `n` primes. | `n` is required. | Yes |
 | `perms` | `perms(v)` | All permutations of `v`, one per row, in reverse lexicographic order. | | Yes |
 | `rat` | `[n, d] = rat(x[, tol])`, `s = rat(x)` | Rational approximation `n./d` by continued fractions; with one output returns the continued-fraction expansion string. | String form for scalars only. | No |
 | `rats` | `s = rats(x[, len])` | Rational approximation as a string (`3/4`). | | No |
@@ -374,13 +378,13 @@ integer saturation or rounding after `+`, `*`, ...). `class(int8(3))` is `'doubl
 
 ## Special functions
 
-Real arguments only; complex results raise an error.
+Real arguments only, except `expint`; complex results raise an error.
 
 | Function | Call forms | Description | Notes | Transpiler |
 |---|---|---|---|---|
 | `gamma` | `gamma(x)` | Γ(x). | | Yes |
 | `gammaln`, `lgamma` | `gammaln(x)` | ln \|Γ(x)\|. | | Yes |
-| `gammainc` | `gammainc(x, a[, tail])` | Regularized incomplete gamma P(a, x) = (1/Γ(a))∫₀ˣ t^(a−1)e^(−t) dt; `tail` `'lower'` (default) or `'upper'` (Q = 1 − P). | | Yes (no tail) |
+| `gammainc` | `gammainc(x, a[, tail])` | Regularized incomplete gamma P(a, x) = (1/Γ(a))∫₀ˣ t^(a−1)e^(−t) dt; `tail` `'lower'` (default), `'upper'` (Q = 1 − P), `'scaledlower'` or `'scaledupper'`. | | Yes (no tail) |
 | `beta` | `beta(a, b)` | B(a, b) = Γ(a)Γ(b)/Γ(a+b). | | Yes |
 | `betaln` | `betaln(a, b)` | ln B(a, b). | | Yes |
 | `betainc` | `betainc(x, a, b[, tail])` | Regularized incomplete beta I_x(a, b); `tail` `'lower'` or `'upper'`. | | Yes (no tail) |
@@ -391,7 +395,7 @@ Real arguments only; complex results raise an error.
 | `erfi` | `erfi(x)` | Imaginary error function −i·erf(ix). | | Yes |
 | `erfinv` `erfcinv` | `erfinv(y)` | Inverses of `erf` and `erfc`. | | Yes |
 | `dawson` | `dawson(x)` | Dawson's integral e^(−x²)∫₀ˣ e^(t²) dt. | | Yes |
-| `expint` | `expint(x)` | Exponential integral E₁(x) = ∫ₓ^∞ e^(−t)/t dt. | Error for x < 0 (complex result). | Yes |
+| `expint` | `expint(x)` | Exponential integral E₁(x) = ∫ₓ^∞ e^(−t)/t dt. | Accepts negative and complex `x` (complex result). | No |
 | `ellipke` | `[k, e] = ellipke(m[, tol])` | Complete elliptic integrals of the first and second kind, parameter `m`. | | Yes |
 | `ellipj` | `[sn, cn, dn] = ellipj(u, m)` | Jacobi elliptic functions. | Real `u` only. | Yes |
 | `legendre` | `legendre(n, x[, norm])` | Associated Legendre functions P_n^m(x), m = 0..n, one row per m; `norm` is `'unnorm'` (default), `'sch'` or `'norm'`. | | Yes (no norm) |
@@ -423,7 +427,7 @@ Arguments must be non-negative integers below 2^53 (`flintmax`).
 | `zeros` `ones` | `zeros(n)`, `zeros(m, n)`, `zeros([m n])` | Matrix of zeros / ones. | | Yes |
 | `eye` | `eye(n)`, `eye(m, n)`, `eye([m n])` | Identity matrix. | | Yes |
 | `linspace` | `linspace(a, b[, n])` | `n` (default 100) equally spaced points from `a` to `b`. | | Yes |
-| `logspace` | `logspace(a, b[, n])` | `n` (default 50) points from 10ᵃ to 10ᵇ. | | Yes |
+| `logspace` | `logspace(a, b[, n])` | `n` (default 50) points from 10ᵃ to 10ᵇ; `b = pi` ends at π. | Limits may be infinite or complex; complex `n` is an error. | Yes (real) |
 | `colon` | `colon(a, b)`, `colon(a, s, b)` | Same as `a:b` and `a:s:b`. | | Yes |
 | `meshgrid` | `[X, Y] = meshgrid(x[, y])` | 2-D grid coordinates (rows follow `y`). | 2-D only. | Yes |
 | `ndgrid` | `[X, Y] = ndgrid(x[, y])` | Like `meshgrid` with rows following `x`. | 2-D only. | Yes |
@@ -434,7 +438,7 @@ Arguments must be non-negative integers below 2^53 (`flintmax`).
 | `horzcat` `vertcat` | `horzcat(A, B, ...)` | `[A, B, ...]` / `[A; B; ...]`. | | Yes |
 | `blkdiag` | `blkdiag(A, B, ...)` | Block-diagonal matrix. | | Yes |
 | `diag` | `diag(v)`, `diag(A)` | Diagonal matrix from a vector, or main diagonal of a matrix as a column. | Diagonal offset `k` is ignored. | Yes |
-| `triu` `tril` | `triu(A)` | Upper / lower triangular part. | Diagonal offset `k` not supported. | Yes |
+| `triu` `tril` | `triu(A[, k])` | Elements on and above / below diagonal `k` (default 0). | No `"pack"` option. | Yes |
 | `fliplr` `flipud` | `fliplr(A)` | Reverse columns / rows. | Strings are reversed too (interpreter). | Yes (numeric) |
 | `flip` | `flip(x[, dim])` | Reverses along the first non-singleton dimension or `dim`. | | Yes (numeric) |
 | `rot90` | `rot90(A[, k])` | Rotates by `k`·90° counter-clockwise. | | Yes |
@@ -444,7 +448,7 @@ Arguments must be non-negative integers below 2^53 (`flintmax`).
 | `permute` `ipermute` | `permute(A, perm)` | Dimension permutation (`[2 1]` transposes). | Result must be 2-D. | Yes |
 | `squeeze` | `squeeze(A)` | Removes singleton dimensions (identity for 2-D). | | Yes |
 | `shiftdim` | `[B, ns] = shiftdim(A[, n])` | Shifts dimensions; without `n` removes leading singletons. | Result must be 2-D. | Yes |
-| `vec` | `vec(A)` | `A(:)`. | | Yes |
+| `vec` | `vec(A[, dim])` | `A(:)` as a column (`dim` 1) or row (`dim` 2). | `dim` ≥ 3 needs N-D arrays. | Yes (real) |
 | `vech` | `vech(A)` | Stacks the lower-triangular columns. | | Yes |
 | `prepad` `postpad` | `postpad(x, l[, c[, dim]])` | Pads with `c` (default 0) or truncates to length `l` at the start / end. | | Yes |
 | `sortrows` | `[s, i] = sortrows(A[, c])` | Sorts rows lexicographically; negative column indices in `c` sort descending. | | Yes |
@@ -452,6 +456,7 @@ Arguments must be non-negative integers below 2^53 (`flintmax`).
 | `repelems` | `repelems(x, r)` | Row repeating `x(r(1,k))` `r(2,k)` times. | | Yes |
 | `nonzeros` | `nonzeros(A)` | Column of non-zero elements. | | Yes |
 | `accumarray` | `accumarray(subs, vals[, sz[, fcn[, fill]]])` | Accumulates `vals` into cells addressed by `subs` (column of indices or `[row col]` pairs); `fcn` (handle, default sum) reduces duplicates; empty cells get `fill`. | Sparse output unsupported; `fcn` needs the interpreter. | Yes (no `fcn`) |
+| `accumdim` | `accumdim(subs, vals[, dim[, n[, fcn[, fill]]]])` | Sums (or reduces with `fcn`) the slices of `vals` that share a subscript. | `fcn` needs the interpreter. | Yes (no `fcn`) |
 | `find` | `find(x[, n[, direction]])`, `[r, c] = find(x)`, `[r, c, v] = find(x)` | Linear indices (or row/column subscripts and values) of non-zero elements; `n` limits the count, `direction` `'first'` (default) or `'last'`. | | Yes (no direction) |
 | `lookup` | `idx = lookup(table, y[, opt])` | Interval index of `y` in a monotonic table; `opt` letters `m`, `b`, `l`, `r` as in Octave. | | Yes (no opt) |
 | `nth_element` | `nth_element(x, n[, dim])` | The `n`-th smallest elements, `sort(x)(n)`. | | Yes |
@@ -473,7 +478,9 @@ Arguments must be non-negative integers below 2^53 (`flintmax`).
 | `isequal` | `isequal(a, b, ...)` | 1 if all arguments have equal size and values. | | Yes |
 | `isdiag` `istriu` `istril` | `isdiag(A)` | Structure tests. | | Yes |
 | `isbanded` | `isbanded(A, lo, up)` | 1 if all non-zeros lie within the band. | | Yes |
-| `bandwidth` | `[lo, up] = bandwidth(A)` | Lower and upper bandwidth. | | Yes |
+| `bandwidth` | `[lo, up] = bandwidth(A)`, `bandwidth(A, type)` | Lower and upper bandwidth, or the one selected by `type` (`"lower"`, `"upper"`). | | Yes (no strings) |
+| `issymmetric` `ishermitian` | `issymmetric(A[, skewopt][, tol])` | 1 if `A` equals `A.'` / `A'` within `tol`; `"skew"` tests the negated form. | | Yes (real, no strings) |
+| `isdefinite` | `isdefinite(A[, tol])` | 1 if `A` is Hermitian positive definite within `tol`. | | Yes (real) |
 | `issorted` | `issorted(v[, mode])`, `issorted(A, 'rows'[, mode])` | Sorted test, `mode` `'ascend'`, `'descend'` or `'either'`. | | Yes (no strings) |
 | `nnz` | `nnz(x)` | Number of non-zero elements. | | Yes |
 
@@ -495,8 +502,11 @@ under [Introspection](#introspection-workspace-and-timing).
 | `pascal` | `pascal(n[, t])` | Pascal matrix (`t = 1`: lower Cholesky factor, `t = 2`: transposed and permuted). | | Yes |
 | `rosser` | `rosser()` | 8x8 Rosser eigenvalue test matrix. | | Yes |
 | `wilkinson` | `wilkinson(n)` | Wilkinson eigenvalue test matrix. | | Yes |
-| `hadamard` | `hadamard(n)` | Hadamard matrix (`n` = 2^k, 12·2^k or 20·2^k). | | Yes |
+| `hadamard` | `hadamard(n)` | Hadamard matrix (`n` = 2^k, 12·2^k, 20·2^k or 28·2^k). | | Yes |
 | `compan` | `compan(p)` | Companion matrix of polynomial `p`. | | Yes |
+| `commutation_matrix` | `commutation_matrix(m[, n])` | `K` with `K*vec(A) = vec(A')` for m×n `A`. | | Yes |
+| `duplication_matrix` | `duplication_matrix(n)` | `D` with `D*vech(A) = vec(A)` for symmetric `A`. | | Yes |
+| `gallery` | `gallery(name, args...)` | Test matrices: `cauchy chebspec chebvand chow circul clement compar condex dorr dramadah fiedler forsythe frank gcdmat gearmat grcar hanowa house invhess invol ipjfact jordbloc kahan kms krylov lauchli lehmer lesp lotkin minij moler neumann orthog parter pei poisson prolate redheff riemann ris smoke toeppd toeppen triw tridiag wilk`. | Random families (`randsvd`, `qmult`, `normaldata`, ...) and sparse storage are not supported. | No |
 
 ---
 
@@ -509,6 +519,8 @@ the same sequence unless it is reseeded.
 |---|---|---|---|---|
 | `rand` | `rand`, `rand(n)`, `rand(m, n)`, `rand([m n])` | Uniform on [0, 1). | | Yes |
 | `randn` | `randn(...)` | Standard normal. | | Yes |
+| `randp` | `randp(l, ...)` | Poisson with mean `l`. | Sequence differs from Octave. | Yes |
+| `randg` | `randg(a, ...)` | Gamma with shape `a` and scale 1. | Sequence differs from Octave. | Yes |
 | `rande` | `rande(...)` | Exponential with rate 1. | | Yes |
 | `randi` | `randi(imax[, dims])`, `randi([lo hi][, dims])` | Uniform integers. | | Yes |
 | `randperm` | `randperm(n[, m])` | Random permutation of `1..n` (first `m` entries). | | Yes |
@@ -536,13 +548,13 @@ Unless noted, `dim` defaults to the first non-singleton dimension. In the interp
 | `range` | `range(x)` | `max(x) - min(x)`. | No `dim`. | Yes |
 | `mean` | `mean(x[, dim])` | Arithmetic mean. | | Yes |
 | `median` | `median(x[, dim])` | Median. | | Yes |
-| `mode` | `[m, f] = mode(x[, dim])` | Most frequent value (smallest on ties) and its count. | | Yes |
+| `mode` | `[m, f, c] = mode(x[, dim])` | Most frequent value (smallest on ties), its count, and a cell of all tied values. | | Yes (up to two outputs) |
 | `std` `var` | `std(x)`, `std(x, opt, dim)` | Standard deviation / variance with n−1 normalization. | `opt` is ignored (always n−1). | Yes |
 | `meansq` | `meansq(x[, dim])` | Mean of squares. | | Yes |
 | `skewness` | `skewness(x[, flag[, dim]])` | Sample skewness; `flag = 0` bias-corrected. | | Yes |
 | `kurtosis` | `kurtosis(x[, flag[, dim]])` | Sample kurtosis (3 for a normal distribution); `flag = 0` bias-corrected. | | Yes |
 | `moment` | `moment(x, p[, type][, dim])` | p-th moment; `type` `'c'` central (default), `'r'` raw, `'a'` absolute. | | Yes (no type) |
-| `quantile` | `quantile(x[, p[, dim]])` | Quantiles at probabilities `p` (default `[0 .25 .5 .75 1]`), Octave method 5. | Method argument unsupported. | Yes |
+| `quantile` | `quantile(x[, p[, dim[, method]]])` | Quantiles at probabilities `p` (default `[0 .25 .5 .75 1]`) using method 1–9 (default 5). | | Yes |
 | `prctile` | `prctile(x[, p[, dim]])` | Percentiles (`p` in percent). | | Yes |
 | `iqr` | `iqr(x[, dim])` | Interquartile range. | | Yes |
 | `statistics` | `statistics(x[, dim])` | min, Q1, median, Q3, max, mean, std, skewness, kurtosis. | | Yes |
@@ -695,8 +707,8 @@ character and cellstr inputs are interpreter-only.
 | `det` | `det(A)` | Determinant. | Complex supported in interpreter. | Yes |
 | `inv` | `inv(A)` | Matrix inverse. | Complex supported in interpreter. | Yes |
 | `trace` | `trace(A)` | Sum of the diagonal. | | Yes |
-| `norm` | `norm(x)` | Euclidean norm of the elements (Frobenius norm for matrices). | The `p` argument is ignored; matrix 2-norm is not computed. | Yes |
-| `dot` | `dot(a, b)` | Inner product Σ aₖbₖ. | Vectors (flattened). | Yes |
+| `norm` | `norm(x[, p])` | Vector or matrix norm (2-norm by default). | | Yes |
+| `dot` | `dot(a, b[, dim])` | Inner product Σ conj(aₖ)bₖ of vectors, or along `dim` of matrices. | | Yes (real) |
 | `cross` | `cross(a, b)` | Cross product of 3-element vectors. | | Yes |
 | `kron` | `kron(A, B)` | Kronecker product. | Two arguments. | Yes |
 | `rank` | `rank(A[, tol])` | Numerical rank from singular values. | | No (runtime) |
@@ -704,15 +716,15 @@ character and cellstr inputs are interpreter-only.
 | `cond` | `cond(A)` | 2-norm condition number σ_max/σ_min. | No `p` argument. | No (runtime) |
 | `pinv` | `pinv(A[, tol])` | Moore–Penrose pseudoinverse. | | No (runtime) |
 | `null` `orth` | `null(A)` | Orthonormal basis of the null space / range. | | No (runtime) |
-| `linsolve` | `linsolve(A, B)` | Solves `A*X = B` (as `A\B`). | No options struct. | Yes |
+| `linsolve` | `[x, r] = linsolve(A, B[, opts])` | Solves `A*x = B`; `opts` fields `TRANSA`, `LT`, `UT` are honoured, `r` is the reciprocal condition number. | `UHESS`, `SYM`, `POSDEF`, `RECT` use the general solver. | Yes (no `opts`) |
 | `eig` | `lambda = eig(A)`, `[V, D] = eig(A)` | Eigenvalues / eigenvectors (`A*V = V*D`); complex results for non-symmetric matrices. | No generalized problem. | No (runtime) |
 | `lu` | `Y = lu(A)`, `[L, U] = lu(A)`, `[L, U, P] = lu(A)` | LU factorization with partial pivoting (`P*A = L*U`; two outputs give permuted `L`). | | No (runtime) |
 | `qr` | `R = qr(A)`, `[Q, R] = qr(A[, 0])` | QR factorization; a second argument selects the economy size. | | No (runtime) |
 | `chol` | `R = chol(A)`, `[R, p] = chol(A)` | Cholesky factor `R'*R = A`; `p > 0` reports failure instead of erroring. | | No (runtime) |
 | `svd` | `s = svd(A)`, `[U, S, V] = svd(A[, 'econ'])` | Singular value decomposition `A = U*S*V'`. | Any second argument selects economy size. | No (runtime) |
 | `hess` | `[P, H] = hess(A)` | Hessenberg decomposition `A = P*H*P'`. | | Yes |
-| `schur` | `[U, T] = schur(A)` | Real Schur decomposition `A = U*T*U'`. | No `'complex'` option. | Yes |
-| `balance` | `[DD, AA] = balance(A)` | Diagonal similarity balancing `AA = DD\A*DD`. | No options. | Yes |
+| `schur` | `[U, T] = schur(A[, opt])` | Schur decomposition `A = U*T*U'`; `opt` `"real"` or `"complex"`. | No eigenvalue ordering (`"a"`, `"d"`); signs or phases of columns may differ from Octave. | Yes (real) |
+| `balance` | `[DD, AA] = balance(A[, opt])`, `[S, P, AA] = balance(A[, opt])` | Balancing by permutation and scaling, `AA = DD\A*DD`; `opt` `"noperm"`/`"S"` or `"noscal"`/`"P"`. | No generalized (`A`, `B`) form. | Yes (real) |
 | `rref` | `[R, k] = rref(A[, tol])` | Reduced row echelon form and pivot columns. | | Yes |
 | `sylvester` | `sylvester(A, B, C)` | Solves `A*X + X*B = C`. | | Yes |
 | `givens` | `G = givens(x, y)`, `[c, s] = givens(x, y)` | 2x2 rotation with `G*[x; y] = [*; 0]`. | | Yes |
@@ -723,6 +735,17 @@ character and cellstr inputs are interpreter-only.
 | `chol2inv` | `chol2inv(R)` | Inverse of `R'*R` from a Cholesky factor. | | Yes |
 | `subspace` | `subspace(A, B)` | Angle between the column spaces of `A` and `B`. | | Yes |
 | `condeig` | `c = condeig(A)`, `[V, lambda, c] = condeig(A)` | Condition numbers of eigenvalues. | Real eigenvalues only. | Yes |
+| `cholupdate` | `[R1, err] = cholupdate(R, x[, op])` | Cholesky factor of `R'*R ± x*x'` (`op` `"+"` or `"-"`). | | Yes (real, no `op`) |
+| `cholinsert` `choldelete` `cholshift` | `[R1, err] = cholinsert(R, j, x)`, `choldelete(R, j)`, `cholshift(R, i, j)` | Cholesky factor after inserting, deleting or moving a row and column. | | Yes (real) |
+| `qrupdate` | `[Q1, R1] = qrupdate(Q, R, u, v)` | QR factorization of `Q*R + u*v'`. | | Yes (real) |
+| `qrinsert` `qrdelete` | `[Q1, R1] = qrinsert(Q, R, j, x[, orient])`, `qrdelete(Q, R, j[, orient])` | QR factorization after inserting or deleting a column (`"col"`) or row (`"row"`). | Row forms need a full factorization. | Yes (real, no `orient`) |
+| `qrshift` | `[Q1, R1] = qrshift(Q, R, i, j)` | QR factorization after moving column `i` to `j`. | | Yes (real) |
+| `luupdate` | `[L, U] = luupdate(L, U, x, y)`, `[L, U, P] = luupdate(L, U, P, x, y)` | LU factorization of `L*U + x*y.'`. | | Yes (real) |
+| `qzhess` | `[aa, bb, q, z] = qzhess(A, B)` | Hessenberg-triangular form `aa = q*A*z`, `bb = q*B*z`. | | Yes (real) |
+| `rsf2csf` | `[U, T] = rsf2csf(UR, TR)` | Converts a real Schur form to a complex one. | | No |
+| `krylov` | `[u, h, nu] = krylov(A, V, k[, eps1[, pflg]])` | Orthonormal basis of a block Krylov subspace. | | Yes (real) |
+| `matrix_type` | `matrix_type(A[, type, ...])` | Classifies a matrix (`"full"`, `"upper"`, `"positive definite"`, ...). | Setting forms return `A` unchanged. | No |
+| `svd_driver` | `svd_driver([name])` | Queries or sets the driver name. | No effect on results. | No |
 
 ---
 
@@ -750,6 +773,7 @@ not.
 | `nzmax` | `nzmax(S)` | Number of non-zeros (same as `nnz`). | | Yes |
 | `spstats` | `[count, mean, var] = spstats(S)` | Column count, mean and variance of the non-zero entries. | | Yes |
 | `etree` | `[p, q] = etree(S[, typ])` | Elimination tree of `S` (`'sym'`, default) or `S'*S` (`'col'`) and a postorder `q`. | | Yes (no typ) |
+| `treelayout` | `[x, y, h, s] = treelayout(parent)` | Node coordinates, height and top-chain length of a tree. | Only the identity permutation is accepted. | Yes |
 | `colperm` | `colperm(S)` | Columns ordered by increasing non-zero count. | | Yes |
 | `symrcm` | `symrcm(S)` | Reverse Cuthill–McKee ordering (bandwidth reduction). | | Yes |
 | `amd` `symamd` `csymamd` | `p = amd(S)`, `csymamd(S, knobs, cmember)` | Fill-reducing symmetric orderings of `A + A'` by greedy minimum degree (`csymamd` orders lower-numbered constraint sets `cmember` first). | Exact minimum-degree heuristic, so permutations may differ from Octave's; `knobs` ignored. | Yes |
@@ -784,6 +808,7 @@ handles for `A` (returning `A*x`) and for the preconditioners (returning `M\x`);
 | `sqrtm` | `sqrtm(A)` | Principal square root `X*X = A`. | Error for negative real eigenvalues. | Yes |
 | `logm` | `logm(A)` | Principal logarithm, `expm(logm(A)) = A`. | Error for negative real eigenvalues. | Yes |
 | `^` | `A^p` | Matrix power: integer powers by repeated multiplication/inversion, other exponents via eigendecomposition. | | Yes (real) |
+| `blkmm` | `blkmm(A, B)` | Matrix product. | Single page only (no N-D arrays). | Yes (real) |
 
 ---
 
@@ -801,6 +826,7 @@ Polynomials are row vectors of coefficients, highest power first.
 | `conv` | `conv(a, b[, shape])` | Polynomial product / convolution; `shape` `'full'` (default), `'same'` or `'valid'`. | | Yes |
 | `deconv` | `[b, r] = deconv(y, a)` | Polynomial division `y = conv(a, b) + r`. | | Yes |
 | `polyreduce` | `polyreduce(p)` | Removes leading zeros. | | Yes |
+| `polyout` | `polyout(c[, x])` | Prints a polynomial, or returns it as text. | | No |
 | `polyaffine` | `polyaffine(p, [mu1 mu2])` | Coefficients of `p((x - mu1)/mu2)`. | | Yes |
 | `interp1` | `interp1(x, y, xi[, method][, extrap])`, `interp1(y, xi)` | Interpolation; `y` may be a matrix with one row per sample (columns interpolated). `interp1(y, xi)` uses `x = 1:n`. Methods `'linear'` (default), `'nearest'`, `'previous'`, `'next'`, `'pchip'`, `'cubic'`, `'spline'`. Points outside `[min(x), max(x)]` give NaN, the value `extrap`, or are extrapolated with `'extrap'`. | | Yes (no method strings) |
 | `roots` | `r = roots(p)` | Roots of p(x) = 0 as the eigenvalues of the companion matrix; trailing zero coefficients give roots at 0. | Returns complex roots when needed (e.g. `roots([1 0 1])` is ±i). | Dynamic backend |
@@ -809,13 +835,13 @@ Polynomials are row vectors of coefficients, highest power first.
 | `mpoles` | `[m, idx] = mpoles(p[, tol[, reorder]])` | Multiplicity of each pole: poles within relative distance `tol` (default 0.001) form one group; `p(idx)` lists groups contiguously. | `reorder` (default true) sorts by descending magnitude. | Yes |
 | `polygcd` | `polygcd(b, a[, tol])` | Greatest common divisor of two polynomials (Euclid's algorithm, default `tol = sqrt(eps)`). | | Yes |
 | `residue` | `[r, p, k, e] = residue(b, a)`, `[b, a] = residue(r, p, k[, e])` | Partial-fraction expansion b(x)/a(x) = Σ rⱼ/(x − pⱼ)^eⱼ + k(x), or its inverse. | Real poles and residues only. | Yes |
-| `conv2` | `conv2(A, B)`, `conv2(v1, v2, M)` | 2-D convolution C(i, j) = Σ A(k, l) B(i−k+1, j−l+1) (full size), or separable convolution of the columns of `M` with `v1` and the rows with `v2`. | `'same'`/`'valid'` shapes exist in the core API only. | Yes |
-| `convn` | `convn(A, B)` | N-D convolution restricted to 2-D matrices (same as `conv2(A, B)`). | | Yes |
+| `conv2` | `conv2(A, B[, shape])`, `conv2(v1, v2, M[, shape])` | 2-D convolution C(i, j) = Σ A(k, l) B(i−k+1, j−l+1), or separable convolution of the columns of `M` with `v1` and the rows with `v2`; `shape` `'full'` (default), `'same'` or `'valid'`. | | Yes (real, no `shape`) |
+| `convn` | `convn(A, B[, shape])` | N-D convolution restricted to 2-D matrices. | | Yes (real, no `shape`) |
 | `padecoef` | `[num, den] = padecoef(T[, N])` | Coefficients of the order-`N` (default 1) Padé approximation of the time delay e^(−sT). | | Yes |
 | `interpft` | `interpft(x, n[, dim])` | Resamples `x` to `n` points by zero-padding its Fourier transform (periodic trigonometric interpolation). | | Yes |
 | `spline` | `yi = spline(x, y, xi)`, `pp = spline(x, y)` | Cubic spline with not-a-knot end conditions (third derivative continuous at `x(2)` and `x(n−1)`); with `n + 2` values in `y` the first and last are end slopes (complete spline). `y` may have one series per row. | The `pp` form is interpreter-only. | Yes (3 arguments) |
 | `pchip` | `yi = pchip(x, y, xi)`, `pp = pchip(x, y)` | Shape-preserving piecewise cubic Hermite interpolation (Fritsch–Carlson slopes; monotone data stay monotone). | The `pp` form is interpreter-only. | Yes (3 arguments) |
-| `interp2` | `interp2(Z)`, `interp2(Z, n)`, `interp2(Z, XI, YI)`, `interp2(X, Y, Z, XI, YI)` | Bilinear interpolation on a rectangular grid: (1−t)(1−u)z₀₀ + t(1−u)z₀₁ + (1−t)u z₁₀ + tu z₁₁. `interp2(Z, n)` refines the grid `n` times (default 1); vectors `XI`, `YI` of different sizes are expanded with `meshgrid`. | NaN outside the grid; other methods exist in the core API only. | Yes |
+| `interp2` | `interp2(Z[, n])`, `interp2(Z, XI, YI)`, `interp2(X, Y, Z, XI, YI[, method[, extrap]])` | Interpolation on a rectangular grid with `method` `'nearest'`, `'linear'` (default), `'pchip'`, `'cubic'` or `'spline'`. `interp2(Z, n)` refines the grid `n` times; vectors `XI`, `YI` of different sizes are expanded with `meshgrid`. | NaN outside the grid (Octave: NA) unless `extrap` is given; `'cubic'` differs from Octave on non-uniform grids. | Yes (no strings) |
 
 ### Piecewise polynomials
 
@@ -831,6 +857,8 @@ are interpreter-only.
 | `ppval` | `ppval(pp, xi)` | Evaluates the pp at `xi`; the end pieces extrapolate. | | No |
 | `ppder` | `ppder(pp[, m])` | `m`-th derivative (default 1). | | No |
 | `ppint` | `ppint(pp[, c])` | Antiderivative F with F(breaks(1)) = `c` (default 0), continuous across breaks. | | No |
+| `ppjumps` | `ppjumps(pp)` | Jumps of the pp and its derivatives at interior breaks. | | No |
+| `splinefit` | `pp = splinefit(x, y, breaks[, "order", n][, "periodic", tf])` | Least-squares spline; `breaks` may be the number of pieces. | `"robust"`, `"beta"` and `"constraints"` are not supported. | No |
 
 ---
 
@@ -844,11 +872,32 @@ are interpreter-only.
 | `fftfreq` | `fftfreq(n, fs)` | Frequencies of the `n` FFT bins at sample rate `fs` (negative half last). | | Yes |
 | `rfftfreq` | `rfftfreq(n, fs)` | Non-negative frequencies `0 .. fs/2`. | | Yes |
 | `timevec` | `timevec(n, fs)` | `(0:n-1)/fs`. | | Yes |
-| `filter` | `y = filter(b, a, x[, [], dim])` | IIR/FIR filter a(1)y(n) = Σ b(k)x(n−k+1) − Σ a(k)y(n−k+1). | No initial/final state. | Yes |
-| `detrend` | `detrend(x[, p])` | Removes a polynomial trend of order `p` (default 1). | | Yes |
+| `fft2` `ifft2` | `fft2(A[, m, n])` | 2-D Fourier transform and its inverse, zero-padded/truncated to `m`×`n`. | | No |
+| `fftn` `ifftn` | `fftn(A[, size])` | N-D transform, for 2-D input only. | | No |
+| `fftconv` | `fftconv(x, y[, n])` | Convolution of two vectors. | | Yes (real) |
+| `fftfilt` | `fftfilt(b, x[, n])` | FIR filtering of a vector or each column. | | Yes (real) |
+| `filter` | `[y, sf] = filter(b, a, x[, si[, dim]])` | IIR/FIR filter a(1)y(n) = Σ b(k)x(n−k+1) − Σ a(k)y(n−k+1) with initial and final states. | Complex `a` is rejected. | Yes (real) |
+| `filter2` | `filter2(b, x[, shape])` | 2-D FIR filter; `shape` `"same"` (default), `"full"` or `"valid"`. | | Yes (real, no `shape`) |
+| `freqz` | `[h, w] = freqz(b[, a[, n[, "whole"[, fs]]]])` | Frequency response. | Plotting without outputs is not supported. | No |
+| `detrend` | `detrend(x[, p])` | Removes a polynomial trend of order `p` (default 1), `"constant"` or `"linear"`. | | Yes (no strings) |
+| `periodogram` | `[Pxx, w] = periodogram(x[, win[, nfft[, fs]]][, range])` | Power spectral density estimate. | Plotting without outputs is not supported. | Yes (real, no strings) |
+| `stft` | `[y, c] = stft(x[, win_size[, inc[, num_coef[, win_type]]]])` | Short-time Fourier transform. | | No |
+| `synthesis` | `synthesis(y, c)` | Rebuilds a signal from `stft` output. | | Yes (real) |
+| `spectral_adf` `spectral_xdf` | `spectral_adf(c[, win[, b]])` | Spectral density from autocovariances / from data. | Real input. | Yes (no strings) |
+| `sinetone` | `sinetone(freq[, rate[, sec[, ampl]]])` | Sampled sine tones, one per column. | | Yes |
+| `sinewave` | `sinewave(m[, n[, d]])` | `m` samples of a sine with period `n` and offset `d`. | | Yes |
+| `spencer` | `spencer(x)` | Spencer's 15-point moving average. | | Yes |
+| `autoreg_matrix` | `autoreg_matrix(y, k)` | Matrix of ones and the first `k` lags of `y`. | | Yes |
+| `durbinlevinson` | `[phi, v] = durbinlevinson(c[, oldphi, oldv])` | Durbin–Levinson recursion. | | Yes |
+| `yulewalker` | `[a, v] = yulewalker(c)` | AR coefficients and noise variance from autocovariances. | | Yes |
+| `fractdiff` | `fractdiff(x, d)` | Fractional differences (1−L)^d x. | | Yes |
+| `hurst` | `hurst(x)` | Hurst exponent estimate. | | Yes |
+| `arch_fit` | `[a, b] = arch_fit(y, x, p[, iter[, gamma[, a0, b0]]])` | Regression with ARCH errors, by scoring iterations. | Follows Octave 8.4 results; long runs may be sensitive to rounding. | Yes |
+| `arch_test` | `[pval, lm] = arch_test(y, x, p)` | Lagrange multiplier test for ARCH errors. | Octave 8.4 needs the statistics package for this function. | Yes |
+| `arma_rnd` | `arma_rnd(a, b, v, t[, n])` | Simulates `t` samples of an ARMA process. | Sequence differs from Octave. | Yes |
 | `unwrap` | `unwrap(x[, tol[, dim]])` | Removes phase jumps larger than `tol` (default π). | | Yes |
 | `sinc` | `sinc(x)` | sin(πx)/(πx), 1 at 0. | | Yes |
-| `bartlett` `blackman` `hamming` `hanning` | `hamming(n)` | Window functions as columns. | Symmetric windows only. | Yes |
+| `bartlett` `blackman` `hamming` `hanning` | `hamming(n[, opt])` | Window functions as columns; `opt` `"symmetric"` (default) or `"periodic"`. | `bartlett` takes no option. | Yes (no strings) |
 
 ---
 
@@ -860,6 +909,8 @@ are interpreter-only.
 | `pol2cart` | `[x, y[, z]] = pol2cart(theta, r[, z])` | Polar/cylindrical → Cartesian. | | Yes |
 | `cart2sph` | `[theta, phi, r] = cart2sph(x, y, z)` | Cartesian → spherical (azimuth, elevation, radius). | | Yes |
 | `sph2cart` | `[x, y, z] = sph2cart(theta, phi, r)` | Spherical → Cartesian. | | Yes |
+| `divergence` | `divergence([x, y, ]fx, fy)` | Divergence of a 2-D vector field. | No 3-D form. | Yes |
+| `curl` | `[cz, v] = curl([x, y, ]fx, fy)` | Curl and angular velocity of a 2-D field; one output returns `v`. | No 3-D form. | Yes |
 | `polyarea` | `polyarea(x, y[, dim])` | Area of a polygon (shoelace formula). | | Yes |
 | `rectint` | `rectint(a, b)` | Intersection areas of rectangles `[x y w h]`. | | Yes |
 
@@ -899,6 +950,8 @@ with a row vector of points, so use elementwise operators (`.*`, `./`, `.^`).
 | `quadv` | `[q, nfev] = quadv(f, a, b[, tol])` | Adaptive Simpson; `f` may return a matrix (integrated elementwise). | Scalar calls. | No |
 | `quadl` | `[q, nfev] = quadl(f, a, b[, tol])` | Adaptive Gauss–Lobatto. | Vectorized. | No |
 | `quadgk` | `[q, err] = quadgk(f, a, b[, 'AbsTol', t][, 'RelTol', t][, 'Waypoints', w])` | Adaptive Gauss–Kronrod, handles infinite limits and endpoint singularities. | Vectorized. | No |
+| `quadcc` | `[q, err, npoints] = quadcc(f, a, b[, tol[, sing]])` | Adaptive Clenshaw–Curtis quadrature with infinite limits and known singularities `sing`. | Vectorized. Divergent integrals give ±Inf with a warning. | No |
+| `quad_options` | `quad_options([opt[, val]])` | Shows, queries or sets the default `quad` tolerances. | | No |
 | `integral` | `q = integral(f, a, b[, options])` | Same options as `quadgk`. | Vectorized. | No |
 | `dblquad` | `dblquad(f, xa, xb, ya, yb[, tol])` | Double integral ∫∫ f(x, y) dx dy over a rectangle. | Vectorized in `x`. | No |
 | `integral2` | `integral2(f, xa, xb, ya, yb[, 'AbsTol', t, 'RelTol', t])` | Double integral. | Constant `y` limits only. | No |
@@ -949,6 +1002,7 @@ supported".
 | `conj` | `conj(z)` | Complex conjugate. | | No |
 | `abs` | `abs(z)` | Modulus \|z\|. | | Yes (real) |
 | `angle` `arg` | `angle(z)` | Argument atan2(imag, real). | | No |
+| `cplxpair` | `cplxpair(z[, tol[, dim]])` | Sorts into conjugate pairs followed by the real values. | | Yes (real) |
 | `iscomplex` | `iscomplex(z)` | 1 if the value is stored as complex. | | No |
 
 ---
@@ -1013,7 +1067,7 @@ marked *cell* also accept a cell array of strings (cellstr) and apply elementwis
 
 | Function | Call forms | Description | Notes | Transpiler |
 |---|---|---|---|---|
-| `disp` `display` | `disp(x)` | Prints a value without its name. | | Yes |
+| `disp` `display` | `disp(x)`, `s = disp(x)` | Prints a value without its name, or returns that text when an output is requested. | | Yes |
 | `printf` | `printf(fmt, args...)` | Formatted output to stdout. | | Yes |
 | `fprintf` | `fprintf([fid,] fmt, args...)`, `fprintf(x)` | Formatted output; `fid` 1 (stdout), 2 (stderr) or a file id from `fopen` (interpreter). | | Yes (fid 1 or 2) |
 | `puts` `fputs` | `puts(s)`, `fputs(fid, s)` | Writes a string as-is. | | No (runtime) |
@@ -1207,6 +1261,8 @@ or `Octave:undefined-function` etc. for runtime errors) and `stack`; see
 |---|---|---|---|---|
 | `class` | `class(x)` | `'double'`, `'char'`, `'function_handle'`, `'cell'` or `'struct'`. | Complex values and the results of `int8`..`uint64`/`single` report `'double'`. | No |
 | `isa` | `isa(x, cls)` | Class test; also accepts `'numeric'` and `'float'`. | | No |
+| `which` | `which(name, ...)`, `which name` | Prints or returns what a name refers to. | Built-ins have no source path. | No |
+| `nargchk` | `msg = nargchk(min, max, n[, "string"\|"struct"])` | Argument-count message; empty when valid. Prefer `narginchk`. | | No |
 | `isnumeric` `isreal` | `isnumeric(x)` | 1 for numeric values (`isreal` is 0 for complex). | | No (runtime) |
 | `islogical` | `islogical(x)` | Always 0 (no logical type). | | No (runtime) |
 | `iscell` `isstruct` | `iscell(x)` | 1 for a cell array / struct; see [Cell arrays and structs](#cell-arrays-and-structs). | | No (runtime) |

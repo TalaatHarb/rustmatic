@@ -50,6 +50,10 @@ pub mod set_extra;
 pub mod signal_extra;
 pub mod statistics_extra;
 pub mod trig_extra;
+pub mod linalg_more;
+pub mod signal_more;
+pub mod array_more;
+pub mod numeric_more;
 
 pub use error::{Error, Result};
 pub use ndarray::{Array2, array};

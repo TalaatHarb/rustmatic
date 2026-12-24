@@ -70,7 +70,6 @@ fn unsafe_variable_state_and_name_collisions_use_dynamic_backend() {
     for src in [
         "if false, x = 1; end; disp(x)",
         "disp(x); x = 1;",
-        "for k = [], end; disp(k)",
         "function y = f(x)\n if x, y = 1; end\nend\ndisp(f(0))",
         "loop = 1; loop_ = 2; disp(loop + loop_)",
         "__range1 = 1; for k = 1:2, disp(__range1); end",
@@ -87,6 +86,7 @@ fn safe_control_flow_remains_numeric() {
         "i = 0; do, i = i + 1; if i == 1, continue; end; until i >= 1; disp(i)",
         "switch [1 2], case 1, disp(1), otherwise, disp(2), end",
         "if true, x = 1; else, x = 2; end; disp(x)",
+        "for k = [], end; disp(k)",
     ] {
         assert!(transpile_numeric(src).is_ok(), "{src}");
     }

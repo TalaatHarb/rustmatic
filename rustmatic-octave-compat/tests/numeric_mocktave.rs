@@ -82,6 +82,22 @@ const EXPRESSIONS: &[(&str, &str)] = &[
     ("elementwise", "[1 2; 3 4] .* [5 6; 7 8] ./ 2"),
 ];
 
+/// Further expressions, one `name | expression` per line (`#` starts a comment line).
+const EXPRESSION_FILES: &[&str] = &[
+    include_str!("../cases/numeric_linalg_more.txt"),
+    include_str!("../cases/numeric_signal_more.txt"),
+    include_str!("../cases/numeric_array_more.txt"),
+    include_str!("../cases/numeric_numeric_more.txt"),
+];
+
+fn expressions() -> impl Iterator<Item = (&'static str, &'static str)> {
+    let lines = EXPRESSION_FILES.iter().flat_map(|f| f.lines()).map(str::trim).filter(|l| !l.is_empty() && !l.starts_with('#'));
+    EXPRESSIONS.iter().copied().chain(lines.map(|l| {
+        let (name, expr) = l.split_once('|').expect("`name | expression`");
+        (name.trim(), expr.trim())
+    }))
+}
+
 /// Expressions whose rustmatic result is known to differ from Octave.
 const KNOWN_MISMATCHES: &[&str] = &[];
 
@@ -90,7 +106,7 @@ fn var_name(name: &str) -> String {
 }
 
 fn script() -> String {
-    EXPRESSIONS.iter().map(|(name, expr)| format!("try\n  {} = double({expr});\ncatch\n  {0} = 'ERROR';\nend\n", var_name(name))).collect()
+    expressions().map(|(name, expr)| format!("try\n  {} = double({expr});\ncatch\n  {0} = 'ERROR';\nend\n", var_name(name))).collect()
 }
 
 /// Rows of `m`, or the error/unsupported type as text.
@@ -100,8 +116,7 @@ fn rustmatic_values() -> Vec<(&'static str, Numeric)> {
     rustmatic_script::with_big_stack(|| {
         let mut it = Interpreter::with_io(Box::new(std::io::sink()), Box::new(std::io::empty()));
         it.run_source(&script()).expect("curated script runs");
-        EXPRESSIONS
-            .iter()
+        expressions()
             .map(|(name, _)| {
                 let v = match it.get_var(&var_name(name)) {
                     Some(Value::Num(m)) => Ok(m.rows().into_iter().map(|r| r.to_vec()).collect()),
@@ -109,7 +124,7 @@ fn rustmatic_values() -> Vec<(&'static str, Numeric)> {
                     Some(_) => Err("non-real result".into()),
                     None => Err("missing".into()),
                 };
-                (*name, v)
+                (name, v)
             })
             .collect()
     })

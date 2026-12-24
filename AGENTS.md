@@ -84,7 +84,13 @@ There is no dedicated repository lint configuration or lint script. Release buil
   `fileio.rs`); plotting in `interp_plot.rs` over `rustmatic::plot`; set operations with
   options/cellstr and `polyeig` in `interp_sets.rs`; `eval`, error objects, validation,
   `rng` and integer conversions in `interp_common.rs` (core helpers in `common_extra.rs`).
-  `Interpreter::call` tries user functions, then `call_common`, `call_io`, `call_plot`,
+  `linalg_more`, `signal_more`, `array_more` and `numeric_more` are core modules with an
+  `interp_*.rs` counterpart for string, complex, cell and handle forms. Each counterpart lists
+  names in `BUILTINS` (always interpreted, so the dynamic backend), `MIXED` (interpreted only when
+  an argument is not a real matrix) or `REAL_ONLY` (other arguments are errors). Their core
+  dispatchers run first and must return `Invalid call to NAME`, not `Ok(None)`, for new names
+  without arguments, because `exist` and the transpiler probe with an empty call.
+  `Interpreter::call` tries user functions, then `call_more`, `call_common`, `call_io`, `call_plot`,
   `call_sets`, `call_strings`, `call_numeric_ext`, `call_cells`, `call_functional`, complex
   handling, `call_builtin` and finally `builtin::call`; each module lists its names in a
   `*_BUILTINS` constant used by `exist`. Unknown names are looked up lazily as `name.m`

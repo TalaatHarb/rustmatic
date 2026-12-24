@@ -411,6 +411,7 @@ impl Gen {
                 self.line("{");
                 self.indent += 1;
                 self.line(&format!("let __range{id} = {r};"));
+                self.line(&format!("if __range{id}.is_empty() {{ {} = __range{id}.clone(); }}", ident(&var.name)));
                 self.line(&format!("'{label}: for __j{id} in 0..(if __range{id}.is_empty() {{ 0 }} else {{ __range{id}.ncols() }}) {{"));
                 self.indent += 1;
                 self.line(&format!("{} = rustmatic::column(&__range{id}, __j{id});", ident(&var.name)));
@@ -419,6 +420,7 @@ impl Gen {
                 self.block(body)?;
                 self.loops.pop();
                 self.initialized = before;
+                self.initialized.insert(var.name.clone());
                 self.indent -= 1;
                 self.line("}");
                 self.indent -= 1;
@@ -523,7 +525,7 @@ impl Gen {
             }
         } else {
             if COMPLEX_BUILTINS.contains(&fname.as_str()) { return err(COMPLEX_UNSUPPORTED); }
-            if unsupported_builtin(fname) { return err(handle_unsupported(fname)); }
+            if unsupported_builtin(fname) || (fname == "mode" && targets.len() > 2) { return err(handle_unsupported(fname)); }
             let a = self.matrix_args(args)?;
             self.line(&format!("let mut __r{id} = __call({}, &[{a}], {})?.into_iter();", lit(fname), targets.len()));
             for t in targets {

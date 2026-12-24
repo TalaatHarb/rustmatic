@@ -4,7 +4,7 @@ use crate::ScriptError;
 use crate::ast::*;
 use crate::lexer::{Tok, Token, tokenize};
 
-const COMMANDS: [&str; 14] = ["hold", "close", "clear", "clc", "format", "more", "pkg", "grid", "axis", "type", "who", "whos", "exist", "clearvars"];
+const COMMANDS: [&str; 15] = ["hold", "close", "clear", "clc", "format", "more", "pkg", "grid", "axis", "type", "who", "whos", "exist", "which", "clearvars"];
 
 /// File-system commands whose command-syntax arguments are raw words such as `data.txt`,
 /// `-ascii` or `..` (`save data.txt x -ascii`, `cd ..`).

@@ -462,7 +462,7 @@ impl Gen<'_> {
                 let label = format!("l{n}");
                 let r = self.single(range);
                 let lv = self.add_static("LValue", lvalue_ctor(var));
-                c.line(&format!("let __vals{n} = {{ let __r = {r}; rt.rt_for_values(__r)? }};"));
+                c.line(&format!("let __vals{n} = {{ let __r = {r}; rt.rt_for_values(&{lv}, __r)? }};"));
                 c.line(&format!("'{label}: for __it in __vals{n} {{"));
                 c.ind += 1;
                 c.line(&format!("rt.rt_assign_one(&{lv}, __it)?;"));

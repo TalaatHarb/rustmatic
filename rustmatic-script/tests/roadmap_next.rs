@@ -128,7 +128,6 @@ disp(meansq([1 2 3]) == 14/3);
         "sortrows([1 2], 0)",
         "vech([1 2])",
         "mode('a')",
-        "[a,b,c] = mode([1 2])",
         "histc([1 2], [2 1])",
         "meansq(1+2i)",
     ] {

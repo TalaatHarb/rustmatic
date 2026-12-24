@@ -24,7 +24,7 @@ fn real_only_builtins_reject_non_numeric_arguments() {
         ("rot90", vec!["VALUE", "[1 2], VALUE"]),
         ("toeplitz", vec!["VALUE", "[1 2], VALUE"]),
         ("hankel", vec!["VALUE", "[1 2], VALUE"]),
-        ("logspace", vec!["VALUE, 2", "1, VALUE", "1, 2, VALUE"]),
+        ("logspace", vec!["1, 2, VALUE"]),
         ("meshgrid", vec!["VALUE", "[1 2], VALUE"]),
         ("ndgrid", vec!["VALUE", "[1 2], VALUE"]),
         ("unique", vec!["VALUE"]),

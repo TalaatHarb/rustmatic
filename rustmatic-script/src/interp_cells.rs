@@ -245,10 +245,13 @@ fn struct_fields(s: &StructArray) -> String {
 /// Text printed by `disp` for a cell or struct value.
 pub(super) fn disp_container(v: &Value) -> Option<String> {
     match v {
-        Value::Cell(c) if c.data.is_empty() => Some(String::new()),
+        Value::Cell(c) if c.data.is_empty() => Some(format!("{{}}({}x{})\n", c.rows, c.cols)),
         Value::Cell(c) => Some(cell_body(c)),
         Value::Struct(s) if s.elems.len() == 1 => Some(indent(&struct_fields(s), 4)),
-        Value::Struct(s) => Some(format!("  {}x{} struct array containing the fields:\n\n{}", s.rows, s.cols, indent(&s.fields.join("\n"), 4) + "\n")),
+        Value::Struct(s) => {
+            let names: String = s.fields.iter().map(|f| format!("{f}\n")).collect();
+            Some(format!("  {}x{} struct array containing the fields:\n\n{}", s.rows, s.cols, indent(&names, 4)))
+        }
         _ => None,
     }
 }
@@ -801,6 +804,14 @@ impl Interpreter {
 
     /// `struct()`, `struct('a', 1, 'b', {x, y})`: cell values create struct arrays.
     fn make_struct(&mut self, args: &[Value]) -> RResult<Value> {
+        match args {
+            [Value::Struct(_)] => return Ok(args[0].clone()),
+            [v @ (Value::Num(_) | Value::Str(_))] if v.matrix().is_empty() => {
+                let (rows, cols) = v.matrix().dim();
+                return Ok(Value::Struct(StructArray { rows, cols, fields: vec![], elems: vec![] }));
+            }
+            _ => {}
+        }
         if args.len() % 2 != 0 {
             return Err(ScriptError::runtime("struct: additional arguments must occur as \"field\", VALUE pairs"));
         }
@@ -819,6 +830,7 @@ impl Interpreter {
         let mut s = StructArray { rows, cols, fields: vec![], elems: vec![vec![]; rows * cols] };
         for p in args.chunks(2) {
             let name = text_arg(&p[0], "struct", "field names")?;
+            if rows * cols == 0 && !s.fields.contains(&name) { s.fields.push(name.clone()); }
             for k in 0..rows * cols {
                 let v = match &p[1] {
                     Value::Cell(c) if c.data.len() == 1 => c.data[0].clone(),

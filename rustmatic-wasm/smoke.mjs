@@ -62,6 +62,10 @@ try {
   assert.equal(r.output, '250\n');
   assert.match(exec('depth(300)').error, /max_recursion_depth/);
 
+  r = exec("disp(tril([1 2; 3 4], -1)); disp(real(ifft2(fft2([1 2; 3 4])))); disp(gallery('minij', 2)); disp(quantile([1 2 3 4], 0.5, 2, 7)); [m, f, c] = mode([1 1 2 2]); disp(c{1}')");
+  assert.equal(r.error, null);
+  assert.equal(r.output, '   0   0\n   3   0\n   1   2\n   3   4\n   1   1\n   1   2\n2.5000\n   1   2\n');
+
   x.rm_reset();
   assert.deepEqual(exec('').workspace, []);
 

@@ -157,8 +157,13 @@ impl Interpreter {
         self.assign(target, v)
     }
 
-    /// The successive values a `for` loop over `r` assigns: its columns.
-    pub fn rt_for_values(&mut self, r: Value) -> R<Vec<Value>> {
+    /// The successive values a `for` loop over `r` assigns to `var`: its columns.
+    /// When `r` is empty the loop never runs and `var` is set to `r` itself.
+    pub fn rt_for_values(&mut self, var: &LValue, r: Value) -> R<Vec<Value>> {
+        if r.matrix().is_empty() {
+            self.assign(var, r)?;
+            return Ok(vec![]);
+        }
         if let Value::Cell(_) | Value::Struct(_) = &r {
             let cols = r.matrix().ncols();
             return (0..cols).map(|j| self.index_container(&r, &[Expr::Colon, Expr::Num((j + 1) as f64)])).collect();
@@ -166,8 +171,7 @@ impl Interpreter {
         let is_str = matches!(r, Value::Str(_));
         let m = r.matrix();
         let im = if let Value::Cx(c) = &r { Some(c.im.clone()) } else { None };
-        let cols = if m.is_empty() { 0 } else { m.ncols() };
-        (0..cols)
+        (0..m.ncols())
             .map(|j| {
                 let col = rustmatic::column(&m, j);
                 Ok(match &im {

@@ -38,6 +38,8 @@ mod signal_more;
 mod array_more;
 #[path = "interp_numeric_more.rs"]
 mod numeric_more;
+#[path = "interp_stats.rs"]
+mod stats;
 #[path = "interp_runtime.rs"]
 pub mod runtime;
 pub use cells::{CellArray, StructArray};
@@ -75,6 +77,7 @@ pub(crate) fn intercepted_builtin(name: &str) -> bool {
         || io_ext::IO_COMMANDS.contains(&name)
         || plot_ext::PLOT_BUILTINS.contains(&name)
         || sets::SETS_BUILTINS.contains(&name)
+        || stats::STATS_BUILTINS.contains(&name)
         || common::COMMON_BUILTINS.contains(&name)
         || more_builtin(name)
         || DECOMP.contains(&name)
@@ -232,6 +235,8 @@ pub struct Interpreter {
     /// Original call arguments for `note_call_args` when a transpiled program evaluates a
     /// call whose arguments were precomputed (see `interp_runtime.rs`).
     note_override: Option<(usize, Vec<Expr>)>,
+    /// Ignored outputs (`~`) of the call currently being dispatched, consumed by `call_user`.
+    pending_ignored: Option<Vec<bool>>,
 }
 
 impl Interpreter {
@@ -254,6 +259,7 @@ impl Interpreter {
             io: io_ext::IoState::default(),
             compiled: HashMap::new(),
             note_override: None,
+            pending_ignored: None,
         }
     }
 
@@ -321,7 +327,7 @@ impl Interpreter {
     fn exist_code(&self, name: &str) -> f64 {
         if self.lookup(name).is_some() { 1.0 }
         else if self.functions.contains_key(name) { if self.function_from_file(name) { 2.0 } else { 103.0 } }
-        else if more_builtin(name) || INTERP_BUILTINS.contains(&name) || functional::FUNCTIONAL_BUILTINS.contains(&name) || strings::STRING_BUILTINS.contains(&name) || numeric_ext::NUMERIC_EXT_BUILTINS.contains(&name) || cells::CELL_BUILTINS.contains(&name) || io_ext::IO_BUILTINS.contains(&name) || plot_ext::PLOT_BUILTINS.contains(&name) || sets::SETS_BUILTINS.contains(&name) || common::COMMON_BUILTINS.contains(&name) || !matches!(builtin::call(name, &[], 0), Ok(None)) { 5.0 }
+        else if more_builtin(name) || INTERP_BUILTINS.contains(&name) || functional::FUNCTIONAL_BUILTINS.contains(&name) || strings::STRING_BUILTINS.contains(&name) || numeric_ext::NUMERIC_EXT_BUILTINS.contains(&name) || cells::CELL_BUILTINS.contains(&name) || io_ext::IO_BUILTINS.contains(&name) || plot_ext::PLOT_BUILTINS.contains(&name) || sets::SETS_BUILTINS.contains(&name) || stats::STATS_BUILTINS.contains(&name) || common::COMMON_BUILTINS.contains(&name) || !matches!(builtin::call(name, &[], 0), Ok(None)) { 5.0 }
         else { self.exist_file(name) }
     }
 
@@ -404,7 +410,8 @@ impl Interpreter {
                 }
             }
             Stmt::Assign { targets, value, print } => {
-                let vals = self.eval_multi(value, targets.len())?;
+                let ignored: Vec<bool> = targets.iter().map(|t| t.name == "~").collect();
+                let vals = self.eval_multi_ignored(value, targets.len(), Some(&ignored))?;
                 if vals.len() < targets.iter().filter(|t| t.name != "~").count().min(targets.len()) && targets.len() > 1 {
                     return Err(ScriptError::runtime("element number 2 undefined in return list"));
                 }
@@ -557,7 +564,7 @@ impl Interpreter {
             let src = self.func_src.get(name).cloned().unwrap_or_else(|| format!("function {}", f.name));
             return Ok(format!("{name} is the command-line function:\n\n{src}\n\n"));
         }
-        if more_builtin(name) || INTERP_BUILTINS.contains(&name) || functional::FUNCTIONAL_BUILTINS.contains(&name) || strings::STRING_BUILTINS.contains(&name) || numeric_ext::NUMERIC_EXT_BUILTINS.contains(&name) || cells::CELL_BUILTINS.contains(&name) || io_ext::IO_BUILTINS.contains(&name) || plot_ext::PLOT_BUILTINS.contains(&name) || sets::SETS_BUILTINS.contains(&name) || common::COMMON_BUILTINS.contains(&name) || !matches!(builtin::call(name, &[], 0), Ok(None)) {
+        if more_builtin(name) || INTERP_BUILTINS.contains(&name) || functional::FUNCTIONAL_BUILTINS.contains(&name) || strings::STRING_BUILTINS.contains(&name) || numeric_ext::NUMERIC_EXT_BUILTINS.contains(&name) || cells::CELL_BUILTINS.contains(&name) || io_ext::IO_BUILTINS.contains(&name) || plot_ext::PLOT_BUILTINS.contains(&name) || sets::SETS_BUILTINS.contains(&name) || stats::STATS_BUILTINS.contains(&name) || common::COMMON_BUILTINS.contains(&name) || !matches!(builtin::call(name, &[], 0), Ok(None)) {
             return Ok(format!("{name} is a built-in function\n"));
         }
         Err(ScriptError::runtime(format!("type: '{name}' undefined")))
@@ -632,33 +639,51 @@ impl Interpreter {
 
     /// Evaluates an expression that may produce several values (function calls with `nargout > 1`).
     fn eval_multi(&mut self, e: &Expr, nargout: usize) -> RResult<Vec<Value>> {
+        self.eval_multi_ignored(e, nargout, None)
+    }
+
+    fn eval_multi_ignored(&mut self, e: &Expr, nargout: usize, ignored: Option<&[bool]>) -> RResult<Vec<Value>> {
         match e {
             Expr::Ident(name) => {
                 if let Some(v) = self.lookup(name) { return Ok(vec![v.clone()]); }
-                self.call(name, vec![], nargout)
+                self.call_with_ignored(name, vec![], nargout, ignored)
             }
             Expr::Index(base, args) => {
                 if let Expr::Ident(name) = &**base {
                     if let Some(v) = self.lookup(name).cloned() {
                         if let Value::Func(h) = v {
                             let vals = self.eval_args(args)?;
-                            return self.call_handle(&h, vals, nargout);
+                            return self.call_handle_with_ignored(&h, vals, nargout, ignored);
                         }
                         return Ok(vec![self.index_value(&v, args)?]);
                     }
                     let vals = self.eval_args(args)?;
                     self.note_call_args(name, args);
-                    return self.call(name, vals, nargout);
+                    return self.call_with_ignored(name, vals, nargout, ignored);
                 }
                 let v = self.eval(base)?;
                 if let Value::Func(h) = v {
                     let vals = self.eval_args(args)?;
-                    return self.call_handle(&h, vals, nargout);
+                    return self.call_handle_with_ignored(&h, vals, nargout, ignored);
                 }
                 Ok(vec![self.index_value(&v, args)?])
             }
             Expr::CellIndex(..) | Expr::Field(..) | Expr::DynField(..) => self.eval_access(e),
             _ => Ok(vec![self.eval_single(e)?]),
+        }
+    }
+
+    fn call_with_ignored(&mut self, name: &str, args: Vec<Value>, nargout: usize, ignored: Option<&[bool]>) -> RResult<Vec<Value>> {
+        let previous = std::mem::replace(&mut self.pending_ignored, ignored.map(|v| v.to_vec()));
+        let result = self.call(name, args, nargout);
+        self.pending_ignored = previous;
+        result
+    }
+
+    fn call_handle_with_ignored(&mut self, h: &Handle, args: Vec<Value>, nargout: usize, ignored: Option<&[bool]>) -> RResult<Vec<Value>> {
+        match h {
+            Handle::Named(name) => self.call_with_ignored(name, args, nargout, ignored),
+            _ => self.call_handle(h, args, nargout),
         }
     }
 
@@ -1156,8 +1181,9 @@ impl Interpreter {
     }
 
     fn call(&mut self, name: &str, args: Vec<Value>, nargout: usize) -> RResult<Vec<Value>> {
+        let ignored = self.pending_ignored.take();
         if let Some(f) = self.functions.get(name).cloned() {
-            return self.call_user(&f, args, nargout);
+            return self.call_user(&f, args, nargout, ignored);
         }
         if let Some(r) = self.call_more(name, &args, nargout)? {
             return Ok(r);
@@ -1184,6 +1210,9 @@ impl Interpreter {
             return Ok(r);
         }
         if let Some(r) = self.call_functional(name, &args, nargout)? {
+            return Ok(r);
+        }
+        if let Some(r) = self.call_stats(name, &args, nargout)? {
             return Ok(r);
         }
         if name == "conv" && args.len() == 3 {
@@ -1213,7 +1242,7 @@ impl Interpreter {
         let mats: Vec<Matrix> = args.iter().map(Value::matrix).collect();
         match builtin::call(name, &mats, nargout)? {
             Some(vals) => Ok(vals.into_iter().map(Value::Num).collect()),
-            None => match self.call_from_path(name, args, nargout)? {
+            None => match self.call_from_path(name, args, nargout, ignored)? {
                 Some(r) => Ok(r),
                 None => Err(ScriptError::runtime(format!("'{name}' undefined"))),
             },
@@ -1326,7 +1355,7 @@ impl Interpreter {
         Err(ScriptError::runtime(format!("{name}: complex arguments are not supported")))
     }
 
-    fn call_user(&mut self, f: &FuncDef, mut args: Vec<Value>, nargout: usize) -> RResult<Vec<Value>> {
+    fn call_user(&mut self, f: &FuncDef, mut args: Vec<Value>, nargout: usize, ignored: Option<Vec<bool>>) -> RResult<Vec<Value>> {
         let variadic_in = f.params.last().is_some_and(|p| p == "varargin");
         let variadic_out = f.outputs.last().is_some_and(|p| p == "varargout");
         if args.len() > f.params.len() && !variadic_in {
@@ -1351,7 +1380,7 @@ impl Interpreter {
         vars.insert("nargin".into(), Value::num(nargin as f64));
         vars.insert("nargout".into(), Value::num(nargout as f64));
         self.frames.push(Frame { vars });
-        common::enter_function(&f.name);
+        common::enter_function(&f.name, nargout, ignored.as_deref());
         let res = match self.compiled_body(f) {
             Some(code) => code(self).map(|_| Flow::Normal),
             None => self.exec_block(&f.body),

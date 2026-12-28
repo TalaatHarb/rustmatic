@@ -269,6 +269,10 @@ impl Gen<'_> {
 
     /// Rust code evaluating `e` to its `Vec<Value>` results.
     fn multi(&mut self, e: &Expr, nargout: &str) -> String {
+        self.multi_ignored(e, nargout, None)
+    }
+
+    fn multi_ignored(&mut self, e: &Expr, nargout: &str, ignored: Option<&str>) -> String {
         if matches!(e, Expr::Binary(BinOp::AndAnd | BinOp::OrOr, ..) | Expr::AnonFn(..)) {
             return format!("vec![{}]", self.single(e));
         }
@@ -301,7 +305,10 @@ impl Gen<'_> {
             "None".into()
         };
         if lets.is_empty() {
-            return format!("rt.rt_eval(&{t}, None, vec![], {nargout})?");
+            return match ignored {
+                Some(ig) => format!("rt.rt_eval_ignored(&{t}, None, vec![], {nargout}, {ig})?"),
+                None => format!("rt.rt_eval(&{t}, None, vec![], {nargout})?"),
+            };
         }
         let n = self.fresh();
         let mut s = String::from("{ ");
@@ -311,7 +318,10 @@ impl Gen<'_> {
             s.push_str(&format!("let {name} = {l}; "));
             names.push(name);
         }
-        s.push_str(&format!("rt.rt_eval(&{t}, {original}, vec![{}], {nargout})? }}", names.join(", ")));
+        match ignored {
+            Some(ig) => s.push_str(&format!("rt.rt_eval_ignored(&{t}, {original}, vec![{}], {nargout}, {ig})? }}", names.join(", "))),
+            None => s.push_str(&format!("rt.rt_eval(&{t}, {original}, vec![{}], {nargout})? }}", names.join(", "))),
+        }
         s
     }
 
@@ -407,7 +417,12 @@ impl Gen<'_> {
                 }
             }
             Stmt::Assign { targets, value, print } => {
-                let v = self.multi(value, &targets.len().to_string());
+                let ignored = if targets.iter().any(|t| t.name == "~") {
+                    Some(format!("&[{}]", targets.iter().map(|t| if t.name == "~" { "true" } else { "false" }).collect::<Vec<_>>().join(", ")))
+                } else {
+                    None
+                };
+                let v = self.multi_ignored(value, &targets.len().to_string(), ignored.as_deref());
                 let lv = format!("vec![{}]", targets.iter().map(lvalue_ctor).collect::<Vec<_>>().join(", "));
                 let t = self.add_static("Vec<LValue>", lv);
                 c.line(&format!("{{ let __v = {v}; rt.rt_assign(&{t}, __v, {print})?; }}"));

@@ -16,7 +16,7 @@ use std::cell::RefCell;
 /// Builtins handled (at least partly) by this module; used by `exist` and `which`-style queries.
 pub(super) const COMMON_BUILTINS: &[&str] = &[
     "eval", "evalc", "evalin", "assignin", "assert", "validateattributes", "narginchk", "nargoutchk", "print_usage",
-    "inputname", "nthargout", "rethrow", "throw", "lasterr", "lasterror", "MException", "getReport", "error", "rng",
+    "inputname", "nthargout", "isargout", "rethrow", "throw", "lasterr", "lasterror", "MException", "getReport", "error", "rng",
     "rand", "randn", "randi", "genvarname", "ifelse", "merge", "keyboard", "contains", "newline", "mat2cell", "cellslices",
     "fliplr", "flipud", "flip", "besselh", "intmax", "intmin", "cast", "isinteger", "isfloat", "idivide", "movmean", "movsum",
     "movmedian", "movmax", "movmin", "movstd", "movvar", "movprod", "normalize", "rescale", "histcounts", "cstrcat",
@@ -29,14 +29,21 @@ const CLASS_NAMES: &[&str] = &["double", "single", "int8", "uint8", "int16", "ui
 /// The rand state at start-up (kept in sync with `rustmatic::builtin`'s initial state).
 const DEFAULT_RAND_STATE: u64 = 0x2545_F491_4F6C_DD1D;
 
+struct CallInfo {
+    name: String,
+    args: Vec<String>,
+    nargout: usize,
+    ignored: Vec<bool>,
+}
+
 #[derive(Default)]
 struct CommonState {
     /// `(message, identifier)` of the most recent caught error.
     last_error: (String, String),
     /// Identifier attached by `error(id, ...)`/`rethrow` to the error currently propagating.
     pending_id: Option<(String, String)>,
-    /// Active user-function calls: name and the argument expressions' variable names.
-    calls: Vec<(String, Vec<String>)>,
+    /// Active user-function calls: name, argument names, requested outputs and ignored outputs.
+    calls: Vec<CallInfo>,
     /// Argument names noted at a call site, consumed by the matching `enter_function`.
     pending_args: Option<(String, Vec<String>)>,
     /// Source text of the arguments of the `assert` call being evaluated.
@@ -54,13 +61,18 @@ fn with_state<T>(f: impl FnOnce(&mut CommonState) -> T) -> T {
 }
 
 /// Records that the user function `name` was entered (called from `call_user`).
-pub(super) fn enter_function(name: &str) {
+pub(super) fn enter_function(name: &str, nargout: usize, ignored: Option<&[bool]>) {
     with_state(|s| {
         let args = match s.pending_args.take() {
             Some((n, a)) if n == name => a,
             _ => vec![],
         };
-        s.calls.push((name.to_string(), args));
+        s.calls.push(CallInfo {
+            name: name.to_string(),
+            args,
+            nargout,
+            ignored: ignored.map(|v| v.to_vec()).unwrap_or_default(),
+        });
     });
 }
 
@@ -315,7 +327,7 @@ impl Interpreter {
                 none
             }
             "print_usage" => {
-                let f = with_state(|s| s.calls.last().map(|c| c.0.clone()));
+                let f = with_state(|s| s.calls.last().map(|c| c.name.clone()));
                 match f {
                     Some(f) => Err(raise("Octave:invalid-fun-call", format!("Invalid call to {f}"))),
                     None => Err(rt("print_usage: only valid inside functions")),
@@ -323,11 +335,33 @@ impl Interpreter {
             }
             "inputname" => {
                 let n = scalar_of(args.first().ok_or_else(|| rt("Invalid call to inputname"))?, name)?;
-                let names = with_state(|s| s.calls.last().map(|c| c.1.clone()));
+                let names = with_state(|s| s.calls.last().map(|c| c.args.clone()));
                 let Some(names) = names else { return Err(rt("inputname: must be used inside a function")) };
                 if n < 1.0 || n.fract() != 0.0 { return Err(rt("inputname: N must be a positive integer")); }
                 if n as usize > names.len() { return Err(rt("inputname: N is out of range for number of function inputs")); }
                 one(Value::Str(names[n as usize - 1].clone()))
+            }
+            "isargout" => {
+                let [k] = args else { return Err(rt("Invalid call to isargout")) };
+                let k = match k {
+                    Value::Num(m) => m,
+                    Value::Cx(c) => &c.re,
+                    _ => return Err(rt("isargout: K must be a numeric array")),
+                };
+                let info = with_state(|s| s.calls.last().map(|c| (c.nargout, c.ignored.clone())));
+                let Some((nargout, ignored)) = info else {
+                    return Err(rt("isargout: only valid inside a function"));
+                };
+                if k.iter().any(|&idx| !(idx >= 1.0 && (idx.fract() == 0.0 || idx == f64::INFINITY))) {
+                    return Err(rt("isargout: K must be a positive integer"));
+                }
+                let mut out = Matrix::zeros(k.dim());
+                for ((i, j), &idx) in k.indexed_iter() {
+                    let inside = idx <= nargout.max(1) as f64;
+                    let used = inside && !ignored.get(idx as usize - 1).copied().unwrap_or(false);
+                    out[[i, j]] = used as u8 as f64;
+                }
+                one(Value::Num(out))
             }
             "nthargout" => {
                 if args.len() < 2 { return Err(rt("Invalid call to nthargout")); }

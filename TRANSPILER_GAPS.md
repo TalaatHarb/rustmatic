@@ -16,6 +16,8 @@ colliding Rust identifiers, potentially undefined variables and non-scalar
 backend now preserves loop and switch behavior and falls back to the dynamic
 backend when a variable might be undefined or a generated identifier might collide.
 Consequently, some otherwise numeric programs require `rustmatic-script`.
+Ignored output tracking via `isargout` and statistical tests with string options
+also use the dynamic backend, with regression cases in `tests/parity/statistics_extra.m`.
 
 `rustmatic-script/tests/transpile_parity.rs` compiles and runs the cases in
 `rustmatic-script/tests/parity/*.m` and bundled examples, comparing stdout,

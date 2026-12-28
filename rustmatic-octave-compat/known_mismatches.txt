@@ -20,4 +20,5 @@ parity_numeric_ext_12 # Output
 parity_numeric_ext_8 # Output
 parity_plotting_10 # OctaveOnlyError
 parity_plotting_3 # Output
+parity_statistics_extra_tests # OctaveOnlyError: legacy statistical tests absent in Octave 8.4
 parity_strings_regexp_19 # OctaveOnlyError

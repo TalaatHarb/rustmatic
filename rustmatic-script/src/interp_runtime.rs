@@ -89,6 +89,29 @@ impl Interpreter {
     /// the current frame. `original` is the source expression of a call whose arguments were
     /// precomputed, so `inputname` and `assert` still see the written arguments.
     pub fn rt_eval(&mut self, template: &Expr, original: Option<&Expr>, temps: Vec<Value>, nargout: usize) -> R<Vec<Value>> {
+        self.rt_eval_with_ignored(template, original, temps, nargout, None)
+    }
+
+    /// Like `rt_eval`, recording which output positions are ignored (`~`) at the call site.
+    pub fn rt_eval_ignored(
+        &mut self,
+        template: &Expr,
+        original: Option<&Expr>,
+        temps: Vec<Value>,
+        nargout: usize,
+        ignored: &[bool],
+    ) -> R<Vec<Value>> {
+        self.rt_eval_with_ignored(template, original, temps, nargout, Some(ignored))
+    }
+
+    fn rt_eval_with_ignored(
+        &mut self,
+        template: &Expr,
+        original: Option<&Expr>,
+        temps: Vec<Value>,
+        nargout: usize,
+        ignored: Option<&[bool]>,
+    ) -> R<Vec<Value>> {
         let mut saved = Vec::with_capacity(temps.len());
         for (k, v) in temps.into_iter().enumerate() {
             let name = format!("#{k}");
@@ -99,7 +122,7 @@ impl Interpreter {
         if let (Some(Expr::Index(_, orig)), Expr::Index(_, args)) = (original, template) {
             self.note_override = Some((args.as_ptr() as usize, orig.clone()));
         }
-        let result = self.eval_multi(template, nargout);
+        let result = self.eval_multi_ignored(template, nargout, ignored);
         self.note_override = previous;
         let vars = self.vars();
         for (name, old) in saved.into_iter().rev() {

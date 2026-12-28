@@ -66,6 +66,13 @@ try {
   assert.equal(r.error, null);
   assert.equal(r.output, '   0   0\n   3   0\n   1   2\n   3   4\n   1   1\n   1   2\n2.5000\n   1   2\n');
 
+  r = exec("function [a,b] = output_probe(), a = isargout(1); b = isargout(2); end; [~,b] = output_probe(); disp(b); disp(t_test_2([1 2 3 4 5], [2 4 6 8 10], '<') < 0.05)");
+  assert.equal(r.error, null);
+  assert.equal(r.output, '1\n1\n');
+  r = exec('function a = implicit_output_probe(), disp(isargout(1)); a = 0; end; implicit_output_probe();');
+  assert.equal(r.error, null);
+  assert.equal(r.output, '1\n');
+
   x.rm_reset();
   assert.deepEqual(exec('').workspace, []);
 

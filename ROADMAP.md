@@ -20,12 +20,9 @@ subsystem across the core, interpreter, transpiler and web build. What each one 
 |---|---|---|
 | Shape of empty text: every empty string is 0x0, so results Octave makes 1x0 (`'abc'(1:0)`, `sprintf('')`, `repmat('a',1,0)`, `strcat('','')`) differ in `size` only | M | `Value::Str` holds only the text; needs a shape on strings, touching about 300 uses, and is best done together with multi-row char arrays |
 | Wrong results in existing functions: `std`/`var` ignore `opt`, `lu` picks the last row on pivot ties, `givens(0, y)` has the wrong sign for `y < 0`, `full` rejects complex input | S | Local fixes in `reduce`, `decomp::lu_factor` (also the same pivot search in `linalg.rs` and `matfun_extra.rs`), `matfun_extra::givens` and the complex dispatch, each with an Octave case |
-| One-sided test alternatives | S | `stat_tests.rs` already parses alternatives; pass the string from the interpreter. Octave 8.4 core lacks these functions, so check against the statistics package or published values |
-| `kolmogorov_smirnov_test`, `manova` | S | Look up the `*cdf` by name; Wilks' lambda from existing eigenvalue and distribution code. Not in Octave 8.4 core |
 | Random `gallery` families (`randsvd`, `qmult`, `randcorr`, ...) | S | Random orthogonal factors; only checkable through properties (singular values, orthogonality) |
 | `arch_rnd`, `diffpara` | S | Formulas are short, but Octave 8.4 returns the wrong length for `arch_rnd` and fails for `diffpara`, so results need another reference |
 | Complex `toeplitz`/`hankel`, diagonal-conflict warnings, complex matrix predicates, complex set operations | S | Complex variants beside the real ones; ordering by modulus then argument for sets |
-| `isargout` | S | Record ignored (`~`) outputs in the call frame, in the interpreter and dynamic backend |
 | `cov` NaN-row options, complex statistics, `meansq`/`quantile` corner cases | S | Option parsing plus complex paths; some tests pin current behavior and must change |
 | `spy`, `gplot`, `treeplot`, `etreeplot`, `triplot`, `qqplot`, `ppplot`, `freqz_plot`, `odeplot` | S-M | Existing SVG line and marker primitives; `treelayout` is done. Needs visual checks, not Octave value comparison |
 | Generalized `eigs`, `ichol`/`ilu` options, `spparms` | M | Generalized eigenproblem reduction, thresholded factorizations, option structs |
@@ -65,7 +62,7 @@ subsystem across the core, interpreter, transpiler and web build. What each one 
 - [ ] **(M)** Nested function handles to subfunctions
 - [x] `nargin` and `nargout` inside interpreter user functions; `varargin`/`varargout` in user functions and `varargin` in anonymous functions
 - [x] Argument checks `narginchk`, `nargoutchk`, `print_usage`, `inputname`, `nthargout`, `validateattributes`, `assert` (condition, message and tolerance forms)
-- [ ] **(S)** `isargout`
+- [x] `isargout` tracks requested and ignored outputs in user functions (dynamic backend)
 - [x] `isequal` for numeric matrices and for cell arrays and structs (compared recursively, struct field order ignored; string values are compared as numeric character codes)
 - [x] `eval` (including the `eval(try, catch)` form and returned values), `evalc`, `evalin`, `assignin`, `keyboard` (prints a message, no debugger); dynamic backend
 - [x] Error handling: `error(id, fmt, ...)` and `error(struct)`, `catch ME` binds a struct with `message`, `identifier` and `stack`, `MException`, `throw`, `rethrow`, `lasterr`, `lasterror`, `getReport`; there is no class system, so `class(ME)` is `'struct'`
@@ -129,8 +126,8 @@ subsystem across the core, interpreter, transpiler and web build. What each one 
 - [ ] **(S)** `std`/`var` normalization option, complex statistics and `cov` NaN-row options
 - [x] Probability distributions: `*pdf`, `*cdf`, `*inv` and `*rnd` families (beta, binomial, Cauchy, chi-square, discrete, empirical, exponential, F, gamma, geometric, hypergeometric, Laplace, logistic, lognormal, negative binomial, normal, Poisson, standard normal, t, discrete and continuous uniform, Weibull), `kolmogorov_smirnov_cdf`, `wienrnd`; scalar expansion of parameters, NaN for invalid parameters, draws use the shared deterministic `rand` generator
 - [x] Basic statistics `center`, `zscore`, `ranks`, `run_count`, `runlength`, `spearman`, `kendall`, `probit`, `logit`, `cloglog`, `table`, `bounds`, `mad`, `nchoosek` (including k-combinations of a vector)
-- [x] Hypothesis tests (`anova`, `bartlett_test`, `chisquare_test_*`, `cor_test`, `f_test_regression`, `hotelling_test*`, `kolmogorov_smirnov_test_2`, `kruskal_wallis_test`, `mcnemar_test`, `prop_test_2`, `run_test`, `sign_test`, `t_test*`, `u_test`, `var_test`, `welch_test`, `wilcoxon_test`, `z_test*`) and `logistic_regression`; script calls compute two-sided p-values only (no `alt` argument), and `cor_test` uses Pearson correlation
-- [ ] **(S)** `kolmogorov_smirnov_test` (requires a distribution-name argument), `manova`, one-sided test alternatives; **(S-M)** `qqplot`, `ppplot`
+- [x] Hypothesis tests (`anova`, `bartlett_test`, `chisquare_test_*`, `cor_test`, `f_test_regression`, `hotelling_test*`, `kolmogorov_smirnov_test*`, `kruskal_wallis_test`, `manova`, `mcnemar_test`, `prop_test_2`, `run_test`, `sign_test`, `t_test*`, `u_test`, `var_test`, `welch_test`, `wilcoxon_test`, `z_test*`) and `logistic_regression`; string alternatives, named CDFs and correlation methods use the dynamic backend
+- [ ] **(S-M)** `qqplot`, `ppplot`
 
 ## Sparse matrices (dense-backed)
 - [x] Sparse API over dense storage: `sparse`, `full`, `spalloc`, `speye`, `spones`, `spdiags`, `sprand`, `sprandn`, `sprandsym`, `spconvert`, `nzmax`, `spstats`, `etree`, orderings (`amd`, `colamd`, `symamd`, `ccolamd`, `csymamd`, `colperm`, `symrcm`, `dmperm`), `sprank`, `symbfact`, `spaugment`, `normest`, `normest1`, `condest`, `eigs`, `svds`, iterative solvers (`pcg`, `pcr`, `gmres`, `bicg`, `bicgstab`, `cgs`, `qmr`, `tfqmr`) and incomplete factorizations (`ichol`, `ilu` with ILU(0))
@@ -465,7 +462,7 @@ true sparse storage (the sparse API is dense-backed).
   [`t_test`](https://octave.sourceforge.io/octave/function/t_test.html), [`t_test_2`](https://octave.sourceforge.io/octave/function/t_test_2.html), [`t_test_regression`](https://octave.sourceforge.io/octave/function/t_test_regression.html), [`u_test`](https://octave.sourceforge.io/octave/function/u_test.html),
   [`var_test`](https://octave.sourceforge.io/octave/function/var_test.html), [`welch_test`](https://octave.sourceforge.io/octave/function/welch_test.html), [`wilcoxon_test`](https://octave.sourceforge.io/octave/function/wilcoxon_test.html), [`z_test`](https://octave.sourceforge.io/octave/function/z_test.html),
   [`z_test_2`](https://octave.sourceforge.io/octave/function/z_test_2.html).
-  _Remaining: `kolmogorov_smirnov_test`, `manova` and one-sided alternatives (S); script calls compute two-sided p-values only._
+  _Remaining: `qqplot` and `ppplot` (S-M)._
 
 - [x] **Random Number Generation**
   [`betarnd`](https://octave.sourceforge.io/octave/function/betarnd.html), [`binornd`](https://octave.sourceforge.io/octave/function/binornd.html), [`cauchy_rnd`](https://octave.sourceforge.io/octave/function/cauchy_rnd.html), [`chi2rnd`](https://octave.sourceforge.io/octave/function/chi2rnd.html),

@@ -1441,7 +1441,7 @@ impl Interpreter {
     /// Lazy function lookup: runs `name.m` from the current directory or the search path.
     /// Function files are parsed and their functions registered before the call; script files
     /// run in the caller's workspace. Returns `None` when no such file exists.
-    pub(super) fn call_from_path(&mut self, name: &str, args: Vec<Value>, nargout: usize) -> RResult<Option<Vec<Value>>> {
+    pub(super) fn call_from_path(&mut self, name: &str, args: Vec<Value>, nargout: usize, ignored: Option<Vec<bool>>) -> RResult<Option<Vec<Value>>> {
         let Some(path) = self.find_function_file(name) else { return Ok(None) };
         let src = fs::read_to_string(&path).map_err(|e| ScriptError::runtime(format!("{}: {}", path.display(), io_msg(&e))))?;
         let program = crate::parse(&src).map_err(|e| ScriptError::runtime(format!("parse error in {}: {e}", path.display())))?;
@@ -1452,7 +1452,7 @@ impl Interpreter {
                 self.functions.insert(name.to_string(), f.clone());
             }
             self.io.file_funcs.insert(name.to_string());
-            return self.call_user(&f, args, nargout).map(Some);
+            return self.call_user(&f, args, nargout, ignored).map(Some);
         }
         if !args.is_empty() {
             return err(format!("invalid use of script {} in index expression", path.display()));

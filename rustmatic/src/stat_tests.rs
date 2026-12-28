@@ -3,7 +3,8 @@
 //!
 //! Hypothesis tests take the alternative as a string (`"!="`/`"<>"` two-sided, `">"`, `"<"`);
 //! the name-based [`dispatch`] always uses the two-sided default because string options cannot
-//! be passed as numeric matrices.
+//! be passed as numeric matrices. The interpreter supplies the string forms through the public
+//! test functions above (`cor_test`, `t_test`, ..., `kolmogorov_smirnov_test_from_cdf`).
 
 use std::cmp::Ordering;
 use std::f64::consts::{PI, SQRT_2};
@@ -981,11 +982,21 @@ pub fn hotelling_test_2(x: &Matrix, y: &Matrix) -> Result<(f64, f64)> {
 /// (`">"`, `"<"`): `pval = exp (-2 ks^2)`.
 pub fn kolmogorov_smirnov_test(x: &Matrix, mut cdf: impl FnMut(f64) -> f64, alt: &str) -> Result<(f64, f64)> {
     let mut s = vector_values(x, "kolmogorov_smirnov_test: X must be a vector")?;
+    s.sort_by(nan_last);
+    let z: Vec<f64> = s.iter().map(|&v| cdf(v)).collect();
+    kolmogorov_smirnov_test_from_cdf(&s, &z, alt)
+}
+
+/// Core of [`kolmogorov_smirnov_test`] with the sorted sample `sorted` and the distribution
+/// CDF values `z` already evaluated at its entries (used by the interpreter so it can call the
+/// CDF function named by the script).
+pub fn kolmogorov_smirnov_test_from_cdf(sorted: &[f64], z: &[f64], alt: &str) -> Result<(f64, f64)> {
     let a = try_alt(alt)
         .ok_or_else(|| Error::new(format!("kolmogorov_smirnov_test: alternative {alt} not recognized")))?;
-    s.sort_by(nan_last);
-    let n = s.len() as f64;
-    let z: Vec<f64> = s.iter().map(|&v| cdf(v)).collect();
+    if sorted.is_empty() || sorted.len() != z.len() {
+        return err("kolmogorov_smirnov_test: CDF must return one value per sample point");
+    }
+    let n = sorted.len() as f64;
     let diffs = z.iter().enumerate().flat_map(|(i, &zi)| [zi - i as f64 / n, zi - (i + 1) as f64 / n]);
     Ok(match a {
         Alt::TwoSided => {
@@ -1213,7 +1224,15 @@ pub fn sign_test(x: &Matrix, y: &Matrix, alt: &str) -> Result<(f64, f64, f64)> {
     let a = parse_alt("sign_test", alt)?;
     let n = xv.iter().zip(&yv).filter(|(a, b)| a != b).count() as f64;
     let b = xv.iter().zip(&yv).filter(|(a, b)| a > b).count() as f64;
-    Ok((p_value(binocdf_half(b, n), a), b, n))
+    let cdf = binocdf_half(b, n);
+    // The statistics package uses `P (B <= b)` for `">"` and its complement for `"<"`
+    // (the opposite of the other tests).
+    let p = match a {
+        Alt::TwoSided => 2.0 * cdf.min(1.0 - cdf),
+        Alt::Greater => cdf,
+        Alt::Less => 1.0 - cdf,
+    };
+    Ok((p, b, n))
 }
 
 /// `[pval, t, df] = t_test (x, m, alt)`: one-sample Student t test of `mean (x) == m` for normal

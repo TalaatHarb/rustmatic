@@ -4,6 +4,8 @@
 //! Usage: `rustmatic-editor [file.m | folder]`.
 //!
 //! Global keys: F5/Ctrl-R run the script, Ctrl-S save, Ctrl-O open file, Ctrl-K open folder,
+//! Ctrl-T export Rust, Ctrl-Shift-T export a Cargo project, Ctrl-Space cycle completions
+//! (Enter accepts), Esc cancels an input request,
 //! Ctrl-B show/hide the file tree, Tab/Shift-Tab cycle focus, Ctrl-C (or Ctrl-Shift-C) copy
 //! the selection, Ctrl-V paste, Ctrl-Y copy the output of the last command, F12 toggle mouse
 //! capture (turn it off to select text with the terminal), Ctrl-Q quit.

@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { defaultProject } from '../project/defaults';
 import { projectFunctions } from '../project/vfs';
 import { createEngine } from './engine';
+import { INPUT_UNSUPPORTED } from './input';
 
 const wasmPath = fileURLToPath(new URL('../../public/rustmatic.wasm', import.meta.url));
 
@@ -62,6 +63,50 @@ describe.skipIf(!existsSync(wasmPath))('rustmatic.wasm', () => {
     const r = engine.transpile('x = 1 + 2;\ndisp(x)');
     expect(r.error).toBeNull();
     expect(r.rust).toContain('fn main');
+  });
+
+  it('exposes release metadata and a complete downloadable Cargo project', async () => {
+    const { engine } = await load();
+    expect(engine.metadata.version).toMatch(/^\d+\.\d+\.\d+/);
+    expect(engine.metadata.completions).toEqual(expect.arrayContaining(['input', 'end', 'polyeig', 'zeros']));
+    const result = engine.transpileProject("name = 'héllo'; disp(name)");
+    expect(result.error).toBeNull();
+    const files = Object.fromEntries(result.files ?? []);
+    expect(files['Cargo.toml']).toContain('rustmatic-script');
+    expect(files['Cargo.toml']).toContain(`=${engine.metadata.version}`);
+    expect(files['src/main.rs']).toContain('fn main');
+  });
+
+  it('preserves nested calls, UTF-8 and consecutive blank/expression input without rerunning', async () => {
+    const prompts: string[] = [];
+    const streams: string[] = [];
+    const replies = ['héllo ∑', '', '21 * 2'];
+    const module = await WebAssembly.compile(readFileSync(wasmPath));
+    const engine = await createEngine(module, (_, text) => streams.push(text), (output) => {
+      prompts.push(output);
+      expect(streams.join('')).toContain(output);
+      return new TextEncoder().encode(replies.shift()!);
+    });
+    const { result } = engine.exec("count=0; function s=ask(), s=input('name: ', 's'); end; count=count+1; name=ask(); blank=input('blank: ', 's'); value=input('number: '); disp(name); disp(length(blank)); disp(value); disp(count);", {});
+    expect(result.error).toBeNull();
+    expect(prompts).toHaveLength(3);
+    expect(streams.join('') + result.output).toContain('héllo ∑');
+    expect(result.output).toContain('42');
+    expect(result.values).toContainEqual(['count', '1']);
+    expect(result.values).toContainEqual(['blank', "''"]);
+    expect(result.output).not.toContain('name: ');
+  });
+
+  it('fails unsupported input visibly and continues the persistent session after cancellation', async () => {
+    const { engine, streams } = await load();
+    const unsupported = engine.exec("before=7; value=input('prompt: ');", {}).result;
+    expect(unsupported.error).toBeTruthy();
+    expect(streams.join('')).toContain(INPUT_UNSUPPORTED);
+    expect(engine.exec('disp(before)', {}).result.output).toBe('7\n');
+    const module = await WebAssembly.compile(readFileSync(wasmPath));
+    const cancelled = await createEngine(module, () => {}, () => null);
+    expect(cancelled.exec("input('cancel: ')", {}).result.error).toBeTruthy();
+    expect(cancelled.exec('disp(42)', {}).result.output).toBe('42\n');
   });
 
   it('uses the runtime when a numeric variable may be undefined', async () => {

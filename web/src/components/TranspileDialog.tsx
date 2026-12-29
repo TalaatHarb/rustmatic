@@ -10,6 +10,8 @@ export interface TranspileState {
   loading: boolean;
   rust: string | null;
   error: string | null;
+  projectZip?: Uint8Array;
+  projectError?: string | null;
 }
 
 export function TranspileDialog({ state, onClose }: { state: TranspileState | null; onClose(): void }) {
@@ -37,6 +39,9 @@ export function TranspileDialog({ state, onClose }: { state: TranspileState | nu
           <Button variant="primary" disabled={!state?.rust} onClick={() => state?.rust && download(rsName, state.rust)}>
             <Download /> Download {rsName}
           </Button>
+          <Button variant="primary" disabled={!state?.projectZip} onClick={() => state?.projectZip && download(rsName.replace(/\.rs$/, '-rust.zip'), state.projectZip.slice().buffer, 'application/zip')}>
+            <Download /> Cargo project ZIP
+          </Button>
         </>
       }
     >
@@ -46,6 +51,7 @@ export function TranspileDialog({ state, onClose }: { state: TranspileState | nu
         </p>
       )}
       {state?.error && <pre className="font-mono text-sm whitespace-pre-wrap text-destructive">{state.error}</pre>}
+      {state?.projectError && <p role="alert" className="text-sm text-destructive">Project export: {state.projectError}</p>}
       {state?.rust && (
         <div className="min-h-48 flex-1 overflow-hidden rounded border border-border">
           <RustView code={state.rust} />
@@ -54,6 +60,7 @@ export function TranspileDialog({ state, onClose }: { state: TranspileState | nu
       {state?.rust && (
         <p className="mt-2 text-xs text-muted-foreground">
           Numeric-only scripts depend on the <code>rustmatic</code> crate; others also use <code>rustmatic-script</code>&apos;s runtime.
+          {' '}The ZIP includes Cargo.toml, generated source and project assets. Extract it and run <code>cargo run</code>.
         </p>
       )}
     </Dialog>

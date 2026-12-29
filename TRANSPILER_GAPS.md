@@ -6,6 +6,13 @@ using `rustmatic_script::runtime` and shares interpreter operations; features
 such as cells, handles, file I/O and `eval` are not interpreter-only.
 Generated source requires Rust and the dependencies described in
 [README.md](README.md#running-and-transpiling-scripts).
+Editor Cargo-project exports provide that manifest and pin dependencies to the
+running engine release; they do not change which transpiler backend is selected.
+Interactive `input` uses the dynamic backend and reads standard input in exported
+programs. Editor input instead uses frontend request/reply transport, preserving
+the current execution rather than replaying the script. Browser transport requires
+cross-origin isolation. Exported projects still need any external runtime files;
+web ZIP exports include project assets, while terminal exports generate Cargo files.
 
 Parity is the goal, not a guarantee. No confirmed behavioral gaps are currently
 listed here; this is not a claim that all scripts have parity.

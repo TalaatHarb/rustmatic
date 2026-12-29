@@ -23,6 +23,8 @@ import { EditorArea } from './components/EditorArea';
 import { FileExplorer } from './components/FileExplorer';
 import { FiguresPane, type FigureItem } from './components/FiguresPane';
 import { TranspileDialog, type TranspileState } from './components/TranspileDialog';
+import { InputDialog } from './components/InputDialog';
+import { completionNames } from './editor/completion';
 import { WorkspacePane } from './components/WorkspacePane';
 import { useDialogs } from './components/dialogs-context';
 import { cn, download } from './lib/utils';
@@ -46,8 +48,8 @@ import {
   writeFile,
   type Project,
 } from './project/vfs';
-import { decodeText, filesFromZip, projectToZip } from './project/zip';
-import { workspaceVars, type WorkspaceVar } from './wasm/bridge';
+import { decodeText, filesFromZip, projectToZip, rustProjectToZip } from './project/zip';
+import { workspaceVars, type Metadata, type WorkspaceVar } from './wasm/bridge';
 import { RustmaticClient, type EngineStatus } from './wasm/client';
 import type { RunChanges } from './wasm/protocol';
 
@@ -79,6 +81,9 @@ export default function App() {
   const [transpiled, setTranspiled] = useState<TranspileState | null>(null);
   const [dark, setDark] = useState(() => document.documentElement.classList.contains('dark'));
   const [mobileTab, setMobileTab] = useState<MobileTab>('editor');
+  const [metadata, setMetadata] = useState<Metadata | null>(null);
+  const [inputRequest, setInputRequest] = useState<{ id: number; output: string } | null>(null);
+  const completions = useMemo(() => completionNames(metadata?.completions ?? [], vars.map((v) => v.name), Object.values({ ...project?.files, ...buffers })), [metadata, vars, project, buffers]);
 
   const client = useRef<RustmaticClient | null>(null);
   const runningRef = useRef(false);
@@ -103,6 +108,12 @@ export default function App() {
       onStatus: (status, message) => setEngine({ status, message }),
       onStream: (stream, text) =>
         append(stream === 'stdout' ? 'output' : /^\s*warning/i.test(text) ? 'warning' : 'error', text, false),
+      onMetadata: (info) => {
+        setMetadata(info);
+        append('info', `rustmatic ${info.version} — interpreter ready`);
+      },
+      onInput: (output) => setInputRequest({ id: nextId++, output }),
+      onInputCleared: () => setInputRequest(null),
     });
     client.current = c;
     return () => c.dispose();
@@ -259,9 +270,19 @@ export default function App() {
   const transpile = async () => {
     if (!active || !client.current || !canRun) return;
     const path = active;
+    const files = currentFiles();
+    const source = projectFunctions(files, path) + files[path];
     setTranspiled({ path, loading: true, rust: null, error: null });
-    const outcome = await client.current.transpile(mainSource(path));
-    if (outcome.kind === 'ok') setTranspiled({ path, loading: false, ...outcome.result });
+    const [outcome, cargo] = await Promise.all([client.current.transpile(source), client.current.transpileProject(source)]);
+    if (outcome.kind === 'ok') {
+      let projectZip: Uint8Array | undefined;
+      let projectError = cargo.kind === 'ok' ? cargo.result.error : cargo.kind === 'crashed' ? cargo.message : 'stopped';
+      if (cargo.kind === 'ok' && cargo.result.files) {
+        try { projectZip = rustProjectToZip(cargo.result.files, files); }
+        catch (e) { projectError = errorText(e); }
+      }
+      setTranspiled({ path, loading: false, ...outcome.result, projectZip, projectError });
+    }
     else setTranspiled({ path, loading: false, rust: null, error: outcome.kind === 'stopped' ? 'stopped' : `interpreter crashed: ${outcome.message}` });
   };
 
@@ -456,10 +477,11 @@ export default function App() {
       onSave={save}
       onRun={runFile}
       onRunSelection={runSelection}
+      completions={completions}
     />
   );
   const consolePane = (
-    <ConsolePane entries={entries} running={running} canRun={canRun} onCommand={(cmd) => run(cmd, cmd)} onClear={() => setEntries([])} />
+    <ConsolePane entries={entries} running={running} canRun={canRun} onCommand={(cmd) => run(cmd, cmd)} onClear={() => setEntries([])} completions={completions} />
   );
   const workspace = <WorkspacePane vars={vars} />;
   const figuresPane = (
@@ -482,6 +504,7 @@ export default function App() {
         <div className="mr-2 flex items-center gap-1.5 font-semibold">
           <span className="grid size-6 place-items-center rounded bg-primary font-mono text-xs text-primary-foreground">rm</span>
           <span className="hidden sm:inline">rustmatic</span>
+          {metadata && <span className="text-xs text-muted-foreground" aria-label={`Version ${metadata.version}`}>{metadata.version}</span>}
         </div>
         <ToolButton label="Run" hint="Ctrl+Enter / F5" variant="primary" disabled={!canRun || !active} onClick={runFile}>
           <Play />
@@ -626,6 +649,7 @@ export default function App() {
       )}
 
       <TranspileDialog state={transpiled} onClose={() => setTranspiled(null)} />
+      {inputRequest && <InputDialog key={inputRequest.id} output={inputRequest.output} onReply={(value) => client.current?.replyInput(value)} onStop={stop} />}
       <PwaToast className={isDesktop ? 'right-4 bottom-4' : 'bottom-[calc(4rem+env(safe-area-inset-bottom))] left-1/2 w-max -translate-x-1/2'} />
     </div>
   );

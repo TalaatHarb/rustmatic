@@ -6,10 +6,16 @@ import { VitePWA } from 'vite-plugin-pwa';
 import { fileURLToPath, URL } from 'node:url';
 
 const THEME = '#c2410c';
+const isolationHeaders = {
+  'Cross-Origin-Opener-Policy': 'same-origin',
+  'Cross-Origin-Embedder-Policy': 'require-corp',
+};
 
 export default defineConfig({
   // Relative base so the build works from any sub-path (e.g. GitHub Pages).
   base: './',
+  server: { headers: isolationHeaders },
+  preview: { headers: isolationHeaders },
   plugins: [
     react(),
     tailwindcss(),

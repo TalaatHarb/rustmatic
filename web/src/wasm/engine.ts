@@ -1,7 +1,8 @@
 // Instantiates the rustmatic WASI reactor with an in-memory filesystem. Shared by the
 // worker and the tests (no DOM or worker APIs here).
 import { ConsoleStdout, Directory, File, OpenFile, PreopenDirectory, WASI } from '@bjorn3/browser_wasi_shim';
-import { exec, missingExports, transpile, type ExecResult, type RustmaticExports, type TranspileResult } from './bridge';
+import { exec, metadata, missingExports, transpile, transpileProject, type Metadata, type TranspileProjectResult, type ExecResult, type RustmaticExports, type TranspileResult } from './bridge';
+import { INPUT_UNSUPPORTED } from './input';
 import { collectChanges, populate } from './fsmirror';
 import type { RunChanges } from './protocol';
 
@@ -14,6 +15,8 @@ export interface Engine {
   /** Mirrors `files` into "/", runs `source` and reports the files the script changed. */
   exec(source: string, files: Record<string, string>): { result: ExecResult; changes: RunChanges };
   transpile(source: string): TranspileResult;
+  transpileProject(source: string): TranspileProjectResult;
+  metadata: Metadata;
   reset(): void;
 }
 
@@ -34,11 +37,28 @@ export class EngineCrash extends Error {
   }
 }
 
-export async function createEngine(module: WebAssembly.Module, sink: StreamSink): Promise<Engine> {
+export async function createEngine(module: WebAssembly.Module, sink: StreamSink, readInput?: (output: string) => Uint8Array | null): Promise<Engine> {
   const preopen = new PreopenDirectory('/', new Map());
   const fds = [new OpenFile(new File([])), outputFd('stdout', sink), outputFd('stderr', sink), preopen];
   const wasi = new WASI(['rustmatic'], ['HOME=/', 'TMPDIR=/tmp'], fds, { debug: false });
-  const instance = await WebAssembly.instantiate(module, { wasi_snapshot_preview1: wasi.wasiImport });
+  let response: Uint8Array | null = null;
+  const instance = await WebAssembly.instantiate(module, {
+    wasi_snapshot_preview1: wasi.wasiImport,
+    rustmatic_host: {
+      read_input(ptr: number, len: number): number {
+        const output = new TextDecoder().decode(new Uint8Array(exports.memory.buffer, ptr >>> 0, len >>> 0));
+        // The import receives output consumed by the interpreter; it must not be repeated in the final result.
+        if (output) sink('stdout', output);
+        if (!readInput) {
+          sink('stderr', INPUT_UNSUPPORTED + '\n');
+          return -1;
+        }
+        response = readInput(output);
+        return response?.length ?? -1;
+      },
+      read_input_byte: (index: number): number => response?.[index] ?? -1,
+    },
+  });
   const missing = missingExports(instance.exports);
   if (missing.length) throw new Error(`the module does not export ${missing.join(', ')}`);
   const exports = instance.exports as unknown as RustmaticExports;
@@ -48,6 +68,7 @@ export async function createEngine(module: WebAssembly.Module, sink: StreamSink)
   return {
     exports,
     root,
+    metadata: metadata(exports),
     exec(source, files) {
       const snapshot = populate(root, files);
       try {
@@ -58,6 +79,7 @@ export async function createEngine(module: WebAssembly.Module, sink: StreamSink)
       }
     },
     transpile: (source) => transpile(exports, source),
+    transpileProject: (source) => transpileProject(exports, source),
     reset: () => exports.rm_reset(),
   };
 }

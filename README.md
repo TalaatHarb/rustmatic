@@ -37,12 +37,22 @@ Without a path it opens `untitled.m`; a folder opens in the file tree and become
 working directory for scripts and figures. The command line and editor share a
 persistent interpreter session.
 
+Both editors display the running `rustmatic-script` version and support interactive
+`input(prompt)` and `input(prompt, 's')` without restarting the script. In the terminal,
+type the response in the command line and press Enter; Esc cancels the input request.
+The web editor opens a response dialog, with Cancel and Stop actions. Browser input
+requires HTTPS (or localhost) and cross-origin isolation; the supplied Vite and nginx
+configurations set the necessary COOP/COEP headers. Without those headers, input
+reports an explicit error rather than rerunning the script.
+
 ![Terminal editor with the file tree, editor, workspace and command window](img/Editor.PNG)
 
 | Keys | Action |
 |---|---|
 | **F5** / **Ctrl-R** | Run the editor buffer |
 | **Ctrl-S** | Save |
+| **Ctrl-Space**, **Enter**, **Esc** | Show/cycle keyword, builtin, user-function and workspace-variable completions; accept / dismiss |
+| **Ctrl-T** / **Ctrl-Shift-T** | Export Rust source / a complete Cargo project folder |
 | **Ctrl-O** / **Ctrl-K** | Open a file / folder (Tab completes paths, Esc cancels) |
 | **Ctrl-B** | Show or hide the file tree |
 | **Tab** / **Shift-Tab** | Cycle focus: file tree, editor, command line, workspace |
@@ -121,6 +131,22 @@ rustmatic-script = { path = "/absolute/path/to/rustmatic/rustmatic-script" }
 Replace the paths with the crate directories in a source checkout, then run
 `cargo run` from the generated project. `rustmatic-script` is only needed when
 the generated source contains `use rustmatic_script::runtime::*;`.
+
+Alternatively, use **Ctrl-Shift-T** in the terminal editor or **Cargo project
+ZIP** in the web editor's transpile dialog. These exports contain
+`Cargo.toml` and `src/main.rs`, with dependencies pinned exactly to the engine's
+release version (currently `=0.1.4`, corresponding to tag `v0.1.4`). Unpack the
+ZIP or open the exported folder and run `cargo run`; Rust 1.88+ and access to
+crates.io (or a populated Cargo cache) are required. Web exports also retain
+project files as runtime assets, excluding Cargo/build configuration that could
+override the generated project. Terminal exports contain the generated project;
+copy any external data files it needs into its working directory. Existing terminal
+project files are never overwritten; source-file replacement requires exporting
+to the same path a second time.
+
+Web autocomplete appears while typing or with **Ctrl-Space** and includes the
+engine's builtin catalog, keywords, functions defined in the active script and
+current workspace variables. The command line offers the same completion sources.
 
 Plots are SVG files. `print('name.svg')` writes to the current working
 directory, and the script CLI saves a pending figure as `figureN.svg` there.

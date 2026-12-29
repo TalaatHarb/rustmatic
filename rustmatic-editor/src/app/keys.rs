@@ -9,8 +9,38 @@ impl App {
     pub(super) fn key(&mut self, code: KeyCode, mods: KeyModifiers) {
         let ctrl = mods.contains(KeyModifiers::CONTROL);
         let shift = mods.contains(KeyModifiers::SHIFT);
+        if ctrl && matches!(code, KeyCode::Char('q' | 'Q')) {
+            self.cancel_input();
+            self.quit = true;
+            return;
+        }
         if self.prompt.is_some() {
             self.prompt_key(code, ctrl);
+            return;
+        }
+        if self.input_reply.is_some() && code == KeyCode::Enter {
+            self.completion = None;
+            self.run_command();
+            return;
+        }
+        self.discard_stale_completion();
+        if ctrl && matches!(code, KeyCode::Char(' ') | KeyCode::Null) {
+            self.complete_code();
+            return;
+        }
+        if self.completion.is_some() {
+            if code == KeyCode::Enter {
+                self.accept_completion();
+                return;
+            }
+            self.completion = None;
+            self.status.clear();
+            if code == KeyCode::Esc {
+                return;
+            }
+        }
+        if code == KeyCode::Esc && self.input_reply.is_some() {
+            self.cancel_input();
             return;
         }
         match (code, ctrl) {
@@ -19,6 +49,9 @@ impl App {
             (KeyCode::F(5), _) | (KeyCode::Char('r'), true) => self.run_script(),
             (KeyCode::Char('o'), true) => self.start_prompt(PromptKind::OpenFile),
             (KeyCode::Char('k'), true) => self.start_prompt(PromptKind::OpenFolder),
+            (KeyCode::Char('T'), true) => self.start_prompt(PromptKind::ExportProject),
+            (KeyCode::Char('t'), true) if shift => self.start_prompt(PromptKind::ExportProject),
+            (KeyCode::Char('t'), true) => self.start_prompt(PromptKind::ExportRust),
             // Ctrl-Shift-C may arrive as an upper-case 'C'.
             (KeyCode::Char('c' | 'C'), true) => self.copy(),
             (KeyCode::Char('y' | 'Y'), true) => self.copy_last_output(),
@@ -72,6 +105,8 @@ impl App {
                 match p.kind {
                     PromptKind::OpenFile => self.open_file(&path),
                     PromptKind::OpenFolder => self.open_folder(&path),
+                    PromptKind::ExportRust => self.export(&path, false),
+                    PromptKind::ExportProject => self.export(&path, true),
                 }
             }
             _ => {
@@ -236,6 +271,9 @@ impl App {
     // ---------- mouse ----------
 
     pub(super) fn mouse(&mut self, m: MouseEvent) {
+        if self.completion.take().is_some() {
+            self.status.clear();
+        }
         let pos = Position::new(m.column, m.row);
         match m.kind {
             MouseEventKind::Drag(MouseButton::Left) => {

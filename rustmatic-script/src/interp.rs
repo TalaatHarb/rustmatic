@@ -63,6 +63,20 @@ fn more_builtin(name: &str) -> bool {
     [linalg_more::BUILTINS, signal_more::BUILTINS, array_more::BUILTINS, numeric_more::BUILTINS].iter().any(|l| l.contains(&name))
 }
 
+pub(crate) fn builtin_names() -> Vec<&'static str> {
+    [
+        INTERP_BUILTINS, functional::FUNCTIONAL_BUILTINS, strings::STRING_BUILTINS,
+        numeric_ext::NUMERIC_EXT_BUILTINS, cells::CELL_BUILTINS, io_ext::IO_BUILTINS,
+        io_ext::IO_COMMANDS, plot_ext::PLOT_BUILTINS, sets::SETS_BUILTINS,
+        stats::STATS_BUILTINS, common::COMMON_BUILTINS,
+        linalg_more::BUILTINS, linalg_more::MIXED, linalg_more::REAL_ONLY,
+        signal_more::BUILTINS, signal_more::MIXED, signal_more::REAL_ONLY,
+        array_more::BUILTINS, array_more::MIXED, array_more::REAL_ONLY,
+        numeric_more::BUILTINS, numeric_more::MIXED, numeric_more::REAL_ONLY,
+        rustmatic::plot::FUNCTIONS,
+    ].into_iter().flatten().copied().collect()
+}
+
 /// True when calling builtin `name` on real matrices may behave differently in the interpreter
 /// than in plain `rustmatic::builtin` dispatch (interpreter-level implementations, complex
 /// results, decompositions, ...). The numeric transpiler backend only emits calls for which this

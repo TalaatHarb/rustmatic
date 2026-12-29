@@ -25,7 +25,9 @@ fn render(app: &mut App, w: u16, h: u16) -> Vec<String> {
 }
 
 fn temp_dir(name: &str) -> PathBuf {
-    let d = std::env::temp_dir().join(format!("rustmatic_editor_{name}_{}", std::process::id()));
+    let d = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("target")
+        .join(format!("editor_test_{name}_{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&d);
     std::fs::create_dir_all(&d).unwrap();
     d
@@ -43,6 +45,19 @@ fn drag(a: &mut App, from: (u16, u16), to: (u16, u16)) {
 
 fn ctrl(a: &mut App, c: char) {
     a.key(KeyCode::Char(c), KeyModifiers::CONTROL);
+}
+
+fn wait_until(a: &mut App, ready: impl Fn(&App) -> bool) {
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    while !ready(a) {
+        a.poll_session();
+        assert!(
+            std::time::Instant::now() < deadline,
+            "timed out: {}",
+            a.status
+        );
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
 }
 
 #[test]
@@ -150,11 +165,215 @@ fn running_a_script_loads_sibling_function_files() {
     let mut a = app();
     a.open_file(&dir.join("main.m"));
     a.run_script();
+    wait_until(&mut a, |a| a.running.is_none());
     assert!(a.console.iter().any(|l| l.trim() == "42"), "{:?}", a.console);
     a.command.set("twice(5)".into());
     a.run_command();
+    wait_until(&mut a, |a| a.running.is_none());
     assert!(a.console.iter().any(|l| l.contains("10")), "{:?}", a.console);
     std::fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn async_input_prompts_and_preserves_session_without_replay() {
+    let mut a = app();
+    a.command
+        .set("x = 1; v = input('value? '); x = x + v;".into());
+    a.run_command();
+    wait_until(&mut a, |a| a.input_reply.is_some());
+    assert!(a.console.join("\n").contains("value?"));
+    a.command.set("4".into());
+    a.run_command();
+    wait_until(&mut a, |a| a.running.is_none());
+    assert_eq!(
+        a.workspace
+            .iter()
+            .find(|(n, _, _)| n == "x")
+            .unwrap()
+            .2
+            .trim(),
+        "5"
+    );
+    assert_eq!(a.console.join("\n").matches("value?").count(), 2); // command echo and prompt
+}
+
+#[test]
+fn cancelling_input_unblocks_worker_and_keeps_app_responsive() {
+    let mut a = app();
+    a.command.set("x = input('number? ');".into());
+    a.run_command();
+    wait_until(&mut a, |a| a.input_reply.is_some());
+    a.key(KeyCode::Esc, KeyModifiers::NONE);
+    wait_until(&mut a, |a| a.running.is_none());
+    a.command.set("y = 7;".into());
+    a.run_command();
+    wait_until(&mut a, |a| a.running.is_none());
+    assert!(a.workspace.iter().any(|(n, _, _)| n == "y"));
+}
+
+#[test]
+fn pasted_input_preserves_spaces_and_empty_first_line() {
+    let mut a = app();
+    a.command.set("x = input('first: ', 's'); y = input('second: ', 's'); disp(['<' x '>']); disp(['<' y '>']);".into());
+    a.run_command();
+    wait_until(&mut a, |a| a.input_reply.is_some());
+    a.paste_text("  spaced  \r\nignored");
+    assert_eq!(a.command.text, "  spaced  ");
+    a.run_command();
+    wait_until(&mut a, |a| a.input_reply.is_some());
+    a.paste_text("\nignored");
+    assert_eq!(a.command.text, "");
+    a.run_command();
+    wait_until(&mut a, |a| a.running.is_none());
+    let output = a.console.join("\n");
+    assert!(output.contains("<  spaced  >"), "{output}");
+    assert!(output.contains("<>"), "{output}");
+}
+
+#[test]
+fn completion_cycles_and_accepts_without_changing_tab_focus() {
+    let mut a = app();
+    a.editor = Buffer::from_text("function y = zcustom(x)\ny=x;\nend\nzcu");
+    a.editor.goto(3, 3);
+    a.key(KeyCode::Char(' '), KeyModifiers::CONTROL);
+    assert!(a.status.contains("zcustom"));
+    a.key(KeyCode::Enter, KeyModifiers::NONE);
+    assert_eq!(a.editor.lines[3], "zcustom");
+    a.focus = Focus::Command;
+    a.workspace
+        .push(("zvalue".into(), String::new(), String::new()));
+    a.command.set("zv".into());
+    a.key(KeyCode::Char(' '), KeyModifiers::CONTROL);
+    a.key(KeyCode::Enter, KeyModifiers::NONE);
+    assert_eq!(a.command.text, "zvalue");
+    a.key(KeyCode::Tab, KeyModifiers::NONE);
+    assert_eq!(a.focus, Focus::Workspace);
+}
+
+#[test]
+fn completion_replaces_identifier_at_cursor_and_cycles() {
+    let mut a = app();
+    a.focus = Focus::Command;
+    a.workspace
+        .push(("zzzalpha".into(), String::new(), String::new()));
+    a.workspace
+        .push(("zzzbeta".into(), String::new(), String::new()));
+    a.command.set("zzzold + 1".into());
+    a.command.cursor = 3;
+    a.key(KeyCode::Char(' '), KeyModifiers::CONTROL);
+    assert!(a.status.contains("zzzalpha"));
+    a.key(KeyCode::Char(' '), KeyModifiers::CONTROL);
+    assert!(a.status.contains("zzzbeta"));
+    a.key(KeyCode::Enter, KeyModifiers::NONE);
+    assert_eq!(a.command.text, "zzzbeta + 1");
+}
+
+#[test]
+fn completion_is_discarded_on_mouse_paste_and_external_cursor_changes() {
+    let mut a = app();
+    a.editor = Buffer::from_text("pri\nkeep");
+    a.editor.goto(0, 3);
+    render(&mut a, 100, 40);
+    a.key(KeyCode::Char(' '), KeyModifiers::CONTROL);
+    assert!(a.completion.is_some());
+    let r = a.areas.editor.inner(Margin::new(1, 1));
+    mouse(&mut a, MouseEventKind::Down(MouseButton::Left), r.x + 4, r.y + 1);
+    assert!(a.completion.is_none());
+    a.key(KeyCode::Enter, KeyModifiers::NONE);
+    assert_eq!(a.editor.lines, ["pri", "", "keep"]);
+
+    a.editor.goto(0, 3);
+    a.key(KeyCode::Char(' '), KeyModifiers::CONTROL);
+    a.paste_text("x");
+    assert!(a.completion.is_none());
+    assert_eq!(a.editor.lines[0], "prix");
+
+    a.editor = Buffer::from_text("pri\nkeep");
+    a.editor.goto(0, 3);
+    a.key(KeyCode::Char(' '), KeyModifiers::CONTROL);
+    a.editor.goto(1, 0);
+    a.key(KeyCode::Enter, KeyModifiers::NONE);
+    assert_eq!(a.editor.lines, ["pri", "", "keep"]);
+}
+
+#[test]
+fn input_enter_submits_from_other_panes_and_restores_suspended_prompt() {
+    let mut a = app();
+    a.editor = Buffer::from_text("x = input('value? ');");
+    a.run_script();
+    a.start_prompt(PromptKind::OpenFile);
+    a.prompt.as_mut().unwrap().input.set("draft path".into());
+    wait_until(&mut a, |a| a.input_reply.is_some());
+    assert!(a.prompt.is_none());
+    a.command.set("12".into());
+    a.key(KeyCode::Tab, KeyModifiers::NONE);
+    assert_eq!(a.focus, Focus::Workspace);
+    a.key(KeyCode::Enter, KeyModifiers::NONE);
+    assert!(a.input_reply.is_none());
+    assert_eq!(a.prompt.as_ref().unwrap().input.text, "draft path");
+    wait_until(&mut a, |a| a.running.is_none());
+    assert!(a.workspace.iter().any(|(n, _, _)| n == "x"));
+}
+
+#[test]
+fn project_source_errors_are_visible_and_do_not_export() {
+    let dir = temp_dir("source_error");
+    let mut a = app();
+    a.path = dir.join("missing").join("main.m");
+    let source = dir.join("out.rs");
+    let project = dir.join("project");
+    a.export(&source, false);
+    assert!(a.status.contains("export failed"));
+    assert!(!source.exists());
+    a.export(&project, true);
+    assert!(a.status.contains("export failed"));
+    assert!(!project.exists());
+    a.run_script();
+    assert!(a.status.contains("run failed"));
+    assert!(a.running.is_none());
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn input_request_preserves_unsubmitted_command() {
+    let mut a = app();
+    a.editor = Buffer::from_text("x = input('value? ');");
+    a.command.set("saved draft".into());
+    a.run_script();
+    wait_until(&mut a, |a| a.input_reply.is_some());
+    assert!(a.command.text.is_empty());
+    a.command.set("12".into());
+    a.run_command();
+    assert_eq!(a.command.text, "saved draft");
+    wait_until(&mut a, |a| a.running.is_none());
+}
+
+#[test]
+fn export_preserves_existing_files_until_explicit_confirmation() {
+    let dir = temp_dir("export");
+    let mut a = app();
+    a.editor = Buffer::from_text("disp(42)");
+    let output = dir.join("main.rs");
+    std::fs::write(&output, "original").unwrap();
+    a.export(&output, false);
+    assert_eq!(std::fs::read_to_string(&output).unwrap(), "original");
+    a.export(&output, false);
+    assert!(
+        std::fs::read_to_string(&output)
+            .unwrap()
+            .contains("Generated by")
+    );
+    let project = dir.join("project");
+    a.export(&project, true);
+    assert!(project.join("Cargo.toml").exists(), "{}", a.status);
+    std::fs::write(project.join("Cargo.toml"), "original").unwrap();
+    a.export(&project, true);
+    assert_eq!(
+        std::fs::read_to_string(project.join("Cargo.toml")).unwrap(),
+        "original"
+    );
+    assert!(a.status.contains("failed"));
+    std::fs::remove_dir_all(dir).unwrap();
 }
 
 #[test]

@@ -51,6 +51,9 @@ subsystem across the core, interpreter, transpiler and web build. What each one 
 | `fftw` planner | S | Accept and ignore planner options; no numerical effect |
 
 ## Language / introspection
+- [x] Terminal and web editor input requests resume the same interpreter execution; expression, string and blank responses, cancellation and persistent workspace state
+- [x] Editor autocomplete for keywords, builtins, script-defined functions and workspace variables; displayed engine version
+- [x] Editor exports of complete Cargo projects pinned to the running release (terminal folder / web ZIP), alongside Rust source export
 - [x] `type` (variables, built-ins, user functions; command and function form)
 - [x] `exist` for variables, user functions and built-ins; `isvarname`; `who`/`whos`
 - [x] `class` (`double`, `char`, `function_handle`) and `isa` (including `numeric`/`float`)

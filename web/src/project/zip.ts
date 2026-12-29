@@ -9,6 +9,18 @@ export function projectToZip(project: Project): Uint8Array {
   return zipSync(tree, { level: 6 });
 }
 
+/** Assets retain their VFS paths; generated Cargo files always win collisions. */
+export function rustProjectToZip(generated: [string, string][], assets: Record<string, string>): Uint8Array {
+  const tree: Zippable = {};
+  for (const [path, text] of Object.entries(assets)) {
+    const safe = normalizePath(path);
+    if (safe === 'Cargo.toml' || safe === 'Cargo.lock' || safe === 'src' || safe.startsWith('src/') || safe === '.cargo' || safe.startsWith('.cargo/') || safe === 'target' || safe.startsWith('target/')) continue;
+    tree[safe] = strToU8(text);
+  }
+  for (const [path, text] of generated) tree[normalizePath(path)] = strToU8(text);
+  return zipSync(tree, { level: 6 });
+}
+
 /** Decodes bytes as UTF-8 text, or null for binary content. */
 export function decodeText(bytes: Uint8Array): string | null {
   if (bytes.includes(0)) return null;

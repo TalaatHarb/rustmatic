@@ -13,6 +13,8 @@ import {
   lineNumbers,
 } from '@codemirror/view';
 import { codeHighlightStyle, octaveLanguage } from './octave';
+import { autocompletion, completionKeymap } from '@codemirror/autocomplete';
+import { octaveCompletions } from './completion';
 
 export interface EditorCommands {
   onChange(path: string, text: string): void;
@@ -28,6 +30,7 @@ interface Props extends EditorCommands {
   /** Paths of open tabs; editor states (undo history) of other paths are dropped. */
   openPaths: string[];
   onReady?(api: { getSelection(): string }): void;
+  completions: string[];
 }
 
 function selectionOrLine(view: EditorView): string {
@@ -37,14 +40,16 @@ function selectionOrLine(view: EditorView): string {
 }
 
 /** CodeMirror 6 editor holding one EditorState per open file (keeps undo history per tab). */
-export function CodeEditor({ path, value, openPaths, onReady, ...commands }: Props) {
+export function CodeEditor({ path, value, openPaths, onReady, completions, ...commands }: Props) {
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView | null>(null);
   const states = useRef(new Map<string, EditorState>());
   const handlers = useRef<EditorCommands>(commands);
+  const names = useRef(completions);
 
   useEffect(() => {
     handlers.current = commands;
+    names.current = completions;
   });
 
   const extensionsFor = (filePath: string): Extension[] => [
@@ -59,6 +64,7 @@ export function CodeEditor({ path, value, openPaths, onReady, ...commands }: Pro
     highlightActiveLine(),
     highlightSelectionMatches(),
     filePath.endsWith('.m') ? octaveLanguage : [],
+    filePath.endsWith('.m') ? autocompletion({ override: [octaveCompletions(() => names.current)] }) : [],
     syntaxHighlighting(codeHighlightStyle),
     Prec.highest(
       keymap.of([
@@ -70,7 +76,7 @@ export function CodeEditor({ path, value, openPaths, onReady, ...commands }: Pro
         { key: 'Mod-/', run: toggleComment },
       ]),
     ),
-    keymap.of([...defaultKeymap, ...historyKeymap, ...searchKeymap, indentWithTab]),
+    keymap.of([...completionKeymap, ...defaultKeymap, ...historyKeymap, ...searchKeymap, indentWithTab]),
     EditorView.updateListener.of((u) => {
       states.current.set(filePath, u.state);
       if (u.docChanged) handlers.current.onChange(filePath, u.state.doc.toString());

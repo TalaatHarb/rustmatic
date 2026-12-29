@@ -76,6 +76,8 @@ metadata:
     cert-manager.io/cluster-issuer: letsencrypt-prod
 spec:
   ingressClassName: nginx
+  # The web nginx container supplies COOP same-origin and COEP require-corp
+  # on every response. Preserve them at the ingress for synchronous WASM input.
   tls:
     - hosts:
         - rustmatic.nextechincubator.com

@@ -12,6 +12,7 @@ interface Props extends EditorCommands {
   onActivate(path: string): void;
   onCloseTab(path: string): void;
   onReady(api: { getSelection(): string }): void;
+  completions: string[];
 }
 
 export function EditorArea({ tabs, active, buffers, dirty, onActivate, onCloseTab, onReady, ...commands }: Props) {

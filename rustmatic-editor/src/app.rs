@@ -16,6 +16,7 @@ use ratatui::crossterm::event::{self, Event, KeyEventKind};
 use ratatui::layout::Rect;
 use rustmatic_script::{Report, Session};
 use std::path::{Path, PathBuf};
+use std::sync::mpsc::{self, Receiver, Sender, TryRecvError};
 
 /// Maximum number of lines kept in the command window.
 const CONSOLE_CAP: usize = 10_000;
@@ -34,6 +35,25 @@ enum Focus {
 enum PromptKind {
     OpenFile,
     OpenFolder,
+    ExportRust,
+    ExportProject,
+}
+
+struct InputRequest {
+    output: String,
+    reply: Sender<std::io::Result<String>>,
+}
+
+struct Completion {
+    focus: Focus,
+    text: String,
+    row: usize,
+    cursor: usize,
+    anchor: Option<(usize, usize)>,
+    start: usize,
+    end: usize,
+    matches: Vec<String>,
+    index: usize,
 }
 
 struct Prompt {
@@ -91,20 +111,43 @@ struct App {
     tree_follow: bool,
     tree_height: usize,
     prompt: Option<Prompt>,
+    suspended_prompt: Option<Prompt>,
     /// A file whose opening was refused because of unsaved changes; opening it again discards them.
     pending_open: Option<PathBuf>,
+    pending_export: Option<PathBuf>,
     /// Change the process working directory when a folder is opened (off in tests).
     chdir: bool,
     mouse: bool,
     areas: Areas,
     status: String,
-    session: Session,
+    input_requests: Receiver<InputRequest>,
+    input_reply: Option<Sender<std::io::Result<String>>>,
+    saved_command: Option<LineInput>,
+    running: Option<Receiver<Report>>,
+    completion: Option<Completion>,
+    session: Option<Session>,
     dirty: bool,
     quit: bool,
 }
 
 impl App {
     fn new() -> Self {
+        let (input_tx, input_requests) = mpsc::channel::<InputRequest>();
+        let session = Session::with_input(move |output| {
+            let (reply, rx) = mpsc::channel();
+            input_tx
+                .send(InputRequest {
+                    output: output.to_string(),
+                    reply,
+                })
+                .map_err(|_| std::io::Error::new(std::io::ErrorKind::Other, "input cancelled"))?;
+            rx.recv().unwrap_or_else(|_| {
+                Err(std::io::Error::new(
+                    std::io::ErrorKind::Other,
+                    "input cancelled",
+                ))
+            })
+        });
         App {
             path: PathBuf::from("untitled.m"),
             editor: Buffer::from_text(""),
@@ -130,12 +173,19 @@ impl App {
             tree_follow: true,
             tree_height: 20,
             prompt: None,
+            suspended_prompt: None,
             pending_open: None,
+            pending_export: None,
             chdir: true,
             mouse: true,
             areas: Areas::default(),
             status: String::new(),
-            session: Session::new(),
+            input_requests,
+            input_reply: None,
+            saved_command: None,
+            running: None,
+            completion: None,
+            session: Some(session),
             dirty: false,
             quit: false,
         }
@@ -241,15 +291,37 @@ impl App {
     /// Runs the buffer (saved or not) together with the function files next to it, like
     /// `rustmatic-script run`, so multi-file projects resolve their helper functions.
     fn run_script(&mut self) {
-        let mut src = rustmatic_script::project_functions(&self.path).unwrap_or_default();
+        if self.running.is_some() {
+            self.status = "interpreter is running".into();
+            return;
+        }
+        let mut src = match rustmatic_script::project_functions(&self.path) {
+            Ok(src) => src,
+            Err(e) => {
+                self.status = format!("run failed: {e}");
+                return;
+            }
+        };
         src.push_str(&self.editor.text());
-        let report = self.session.exec(&src);
         self.print(&format!(">> run {}", self.path.display()));
-        self.show(None, report);
-        self.status = "script executed".into();
+        self.running = Some(self.session.as_ref().unwrap().start(&src));
+        self.status = "running".into();
     }
 
     fn run_command(&mut self) {
+        if let Some(reply) = self.input_reply.take() {
+            let line = std::mem::take(&mut self.command).text;
+            self.command = self.saved_command.take().unwrap_or_default();
+            self.prompt = self.suspended_prompt.take();
+            self.print(&line);
+            let _ = reply.send(Ok(line));
+            self.status = "running".into();
+            return;
+        }
+        if self.running.is_some() {
+            self.status = "interpreter is running".into();
+            return;
+        }
         let cmd = std::mem::take(&mut self.command);
         self.hist_pos = None;
         let cmd = cmd.text;
@@ -260,8 +332,173 @@ impl App {
             self.history.push(cmd.clone());
         }
         self.console_offset = 0;
-        let report = self.session.exec(&cmd);
-        self.show(Some(&cmd), report);
+        self.print(&format!(">> {cmd}"));
+        self.running = Some(self.session.as_ref().unwrap().start(&cmd));
+        self.status = "running".into();
+    }
+
+    fn cancel_input(&mut self) {
+        if let Some(reply) = self.input_reply.take() {
+            let _ = reply.send(Err(std::io::Error::new(
+                std::io::ErrorKind::Other,
+                "input cancelled",
+            )));
+            self.command = self.saved_command.take().unwrap_or_default();
+            self.prompt = self.suspended_prompt.take();
+            self.status = "input cancelled".into();
+        }
+    }
+
+    fn poll_session(&mut self) {
+        while let Ok(request) = self.input_requests.try_recv() {
+            self.completion = None;
+            self.suspended_prompt = self.prompt.take();
+            self.saved_command = Some(std::mem::take(&mut self.command));
+            let out = request.output.strip_suffix('\n').unwrap_or(&request.output);
+            if !out.is_empty() {
+                self.print(out);
+            }
+            self.input_reply = Some(request.reply);
+            self.focus = Focus::Command;
+            self.console_offset = 0;
+            self.status = "input requested — Enter submits, Esc cancels".into();
+        }
+        let result = self.running.as_ref().map(Receiver::try_recv);
+        match result {
+            Some(Ok(report)) => {
+                self.running = None;
+                self.show(None, report);
+                self.status = "execution finished".into();
+            }
+            Some(Err(TryRecvError::Disconnected)) => {
+                self.running = None;
+                self.status = "interpreter thread terminated".into();
+            }
+            _ => {}
+        }
+    }
+
+    fn complete_code(&mut self) {
+        self.discard_stale_completion();
+        if let Some(c) = &mut self.completion {
+            c.index = (c.index + 1) % c.matches.len();
+            self.status = format!(
+                "completion {}/{}: {} (Enter accepts)",
+                c.index + 1,
+                c.matches.len(),
+                c.matches[c.index]
+            );
+            return;
+        }
+        let (line, cursor) = match self.focus {
+            Focus::Editor if self.editor.selection().is_none() => {
+                (&self.editor.lines[self.editor.row], self.editor.col)
+            }
+            Focus::Command if self.input_reply.is_none() => {
+                (&self.command.text, self.command.cursor)
+            }
+            _ => return,
+        };
+        let chars: Vec<char> = line.chars().collect();
+        let start = (0..cursor)
+            .rev()
+            .find(|&i| !chars[i].is_ascii_alphanumeric() && chars[i] != '_')
+            .map_or(0, |i| i + 1);
+        let prefix: String = chars[start..cursor].iter().collect();
+        let end = (cursor..chars.len())
+            .find(|&i| !chars[i].is_ascii_alphanumeric() && chars[i] != '_')
+            .unwrap_or(chars.len());
+        if prefix.is_empty() {
+            self.status = "type a prefix before Ctrl-Space".into();
+            return;
+        }
+        let mut names = rustmatic_script::completion_names();
+        names.extend(self.workspace.iter().map(|(name, _, _)| name.clone()));
+        for line in &self.editor.lines {
+            if let Some(rest) = line.trim_start().strip_prefix("function ") {
+                let signature = rest
+                    .rsplit_once('=')
+                    .map_or(rest, |(_, rhs)| rhs)
+                    .trim_start();
+                let name: String = signature
+                    .chars()
+                    .take_while(|c| c.is_ascii_alphanumeric() || *c == '_')
+                    .collect();
+                if !name.is_empty() {
+                    names.push(name);
+                }
+            }
+        }
+        names.sort();
+        names.dedup();
+        names.retain(|n| n.starts_with(&prefix) && n != &prefix);
+        if names.is_empty() {
+            self.status = "no completions".into();
+            return;
+        }
+        self.status = format!("completion 1/{}: {} (Enter accepts)", names.len(), names[0]);
+        self.completion = Some(Completion {
+            focus: self.focus,
+            text: if self.focus == Focus::Editor { self.editor.text() } else { self.command.text.clone() },
+            row: self.editor.row,
+            cursor,
+            anchor: self.editor.anchor,
+            start,
+            end,
+            matches: names,
+            index: 0,
+        });
+    }
+
+    fn accept_completion(&mut self) {
+        self.discard_stale_completion();
+        let Some(c) = self.completion.take() else {
+            return;
+        };
+        let name = &c.matches[c.index];
+        match c.focus {
+            Focus::Editor => {
+                self.editor
+                    .delete_range((self.editor.row, c.start), (self.editor.row, c.end));
+                self.editor.insert_text(name);
+                self.dirty = true;
+                self.editor_follow = true;
+            }
+
+            Focus::Command => {
+                let start = self
+                    .command
+                    .text
+                    .char_indices()
+                    .nth(c.start)
+                    .map_or(self.command.text.len(), |(i, _)| i);
+                let end = self
+                    .command
+                    .text
+                    .char_indices()
+                    .nth(c.end)
+                    .map_or(self.command.text.len(), |(i, _)| i);
+                self.command.text.replace_range(start..end, name);
+                self.command.cursor = c.start + name.chars().count();
+            }
+            _ => {}
+        }
+        self.status.clear();
+    }
+
+    fn discard_stale_completion(&mut self) {
+        let stale = self.completion.as_ref().is_some_and(|c| {
+            self.focus != c.focus || match c.focus {
+                Focus::Editor => self.editor.row != c.row || self.editor.col != c.cursor
+                    || self.editor.anchor != c.anchor || self.editor.text() != c.text,
+                Focus::Command => self.command.cursor != c.cursor || self.command.text != c.text,
+                _ => true,
+            }
+        });
+        if stale {
+            self.completion = None;
+            self.status.clear();
+        }
     }
 
     // ---------- clipboard ----------
@@ -300,9 +537,12 @@ impl App {
         }
     }
 
-    /// Inserts pasted text into the focused input. Pasting several lines into the command
-    /// line joins them into one statement list.
+    /// Inserts pasted text into the focused input. Command pastes join statements unless
+    /// the interpreter is waiting for a single input line.
     fn paste_text(&mut self, text: &str) {
+        if self.completion.take().is_some() {
+            self.status.clear();
+        }
         if let Some(p) = &mut self.prompt {
             p.input.insert_str(text.lines().next().unwrap_or(""));
             return;
@@ -315,6 +555,10 @@ impl App {
                 self.editor_follow = true;
             }
             Focus::Command => {
+                if self.input_reply.is_some() {
+                    self.command.insert_str(text.split(['\r', '\n']).next().unwrap_or(""));
+                    return;
+                }
                 let mut joined = String::new();
                 for line in text.lines().map(str::trim_end).filter(|l| !l.trim().is_empty()) {
                     if !joined.is_empty() {
@@ -340,6 +584,98 @@ impl App {
                 format!("saved {}", self.path.display())
             }
             Err(e) => format!("save failed: {e}"),
+        };
+    }
+
+    fn export(&mut self, path: &Path, project: bool) {
+        let overwrite = !project && path.exists() && self.pending_export.as_deref() == Some(path);
+        if !project && path.exists() && !overwrite {
+            self.pending_export = Some(path.to_path_buf());
+            self.status = format!(
+                "{} exists — export to the same path again to overwrite",
+                path.display()
+            );
+            return;
+        }
+        self.pending_export = None;
+        let mut src = match rustmatic_script::project_functions(&self.path) {
+            Ok(src) => src,
+            Err(e) => {
+                self.status = format!("export failed: {e}");
+                return;
+            }
+        };
+        src.push_str(&self.editor.text());
+        let result = if project {
+            let name = path
+                .file_name()
+                .and_then(|n| n.to_str())
+                .unwrap_or("rustmatic-project");
+            rustmatic_script::transpile_project(&src, name)
+                .map_err(|e| e.to_string())
+                .and_then(|files| {
+                    for (name, _) in &files {
+                        let relative = Path::new(name);
+                        if relative
+                            .components()
+                            .any(|c| !matches!(c, std::path::Component::Normal(_)))
+                        {
+                            return Err("invalid generated project path".into());
+                        }
+                        if path.join(relative).exists() {
+                            return Err(format!(
+                                "{} already exists; nothing overwritten",
+                                path.join(relative).display()
+                            ));
+                        }
+                    }
+                    std::fs::create_dir_all(path).map_err(|e| e.to_string())?;
+                    let write_result = (|| -> Result<(), String> {
+                        for (name, contents) in files {
+                            let relative = Path::new(&name);
+                            if relative
+                                .components()
+                                .any(|c| !matches!(c, std::path::Component::Normal(_)))
+                            {
+                                return Err("invalid generated project path".into());
+                            }
+                            let dest = path.join(relative);
+                            if let Some(parent) = dest.parent() {
+                                std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+                            }
+                            use std::io::Write;
+                            let mut file = std::fs::OpenOptions::new()
+                                .write(true)
+                                .create_new(true)
+                                .open(dest)
+                                .map_err(|e| e.to_string())?;
+                            file.write_all(contents.as_bytes())
+                                .map_err(|e| e.to_string())?;
+                        }
+                        Ok(())
+                    })();
+                    write_result
+                })
+        } else {
+            rustmatic_script::transpile(&src)
+                .map_err(|e| e.to_string())
+                .and_then(|contents| {
+                    use std::io::Write;
+                    let mut options = std::fs::OpenOptions::new();
+                    options.write(true);
+                    if overwrite {
+                        options.truncate(true);
+                    } else {
+                        options.create_new(true);
+                    }
+                    let mut file = options.open(path).map_err(|e| e.to_string())?;
+                    file.write_all(contents.as_bytes())
+                        .map_err(|e| e.to_string())
+                })
+        };
+        self.status = match result {
+            Ok(()) => format!("exported {}", path.display()),
+            Err(e) => format!("export failed: {e}"),
         };
     }
 
@@ -405,14 +741,32 @@ impl App {
     }
 
     fn start_prompt(&mut self, kind: PromptKind) {
+        if self.input_reply.is_some() {
+            self.status = "submit or cancel input first".into();
+            return;
+        }
         let base = match kind {
-            PromptKind::OpenFile => self.path.parent().filter(|p| !p.as_os_str().is_empty()).map(Path::to_path_buf),
+            PromptKind::OpenFile | PromptKind::ExportRust | PromptKind::ExportProject => self
+                .path
+                .parent()
+                .filter(|p| !p.as_os_str().is_empty())
+                .map(Path::to_path_buf),
             PromptKind::OpenFolder => None,
         };
         let base = base.or_else(|| self.tree.as_ref().map(|t| t.root.clone())).or_else(|| std::env::current_dir().ok());
         let mut text = base.map(|b| b.display().to_string()).unwrap_or_default();
         if !text.is_empty() && !text.ends_with(['/', '\\']) {
             text.push(std::path::MAIN_SEPARATOR);
+        }
+        let stem = self
+            .path
+            .file_stem()
+            .and_then(|s| s.to_str())
+            .unwrap_or("rustmatic");
+        match kind {
+            PromptKind::ExportRust => text.push_str(&format!("{stem}.rs")),
+            PromptKind::ExportProject => text.push_str(&format!("{stem}-project")),
+            _ => {}
         }
         let mut input = LineInput::default();
         input.set(text);
@@ -424,7 +778,7 @@ impl App {
     fn complete(&mut self) {
         let Some(p) = &self.prompt else { return };
         let text = p.input.text.clone();
-        let dirs_only = p.kind == PromptKind::OpenFolder;
+        let dirs_only = matches!(p.kind, PromptKind::OpenFolder | PromptKind::ExportProject);
         let split = text.rfind(['/', '\\']).map_or(0, |i| i + 1);
         let (dir_part, prefix) = text.split_at(split);
         let dir = self.resolve(if dir_part.is_empty() { "." } else { dir_part });
@@ -484,6 +838,18 @@ impl App {
     }
 }
 
+impl Drop for App {
+    fn drop(&mut self) {
+        self.cancel_input();
+        if self.running.is_some() {
+            if let Some(session) = self.session.take() {
+                // A running computation may not finish promptly; never hold the terminal open.
+                std::thread::spawn(move || drop(session));
+            }
+        }
+    }
+}
+
 /// Width of the line-number gutter, including the separating space.
 fn gutter_width(lines: usize) -> usize {
     lines.max(1).to_string().len().max(3) + 1
@@ -503,7 +869,11 @@ fn set_bracketed_paste(on: bool) {
 
 fn run(terminal: &mut DefaultTerminal, mut app: App) -> std::io::Result<()> {
     while !app.quit {
+        app.poll_session();
         terminal.draw(|f| app.draw(f))?;
+        if !event::poll(std::time::Duration::from_millis(30))? {
+            continue;
+        }
         match event::read()? {
             Event::Key(k) if k.kind == KeyEventKind::Press => app.key(k.code, k.modifiers),
             Event::Mouse(m) => app.mouse(m),
@@ -511,13 +881,14 @@ fn run(terminal: &mut DefaultTerminal, mut app: App) -> std::io::Result<()> {
             _ => {}
         }
     }
+    app.cancel_input();
     Ok(())
 }
 
 /// Runs the editor on an optional file or folder argument.
 pub fn start(arg: Option<PathBuf>) -> std::io::Result<()> {
     let mut app = App::new();
-    app.print("rustmatic editor — F5 runs the script, Ctrl-O opens a file, Ctrl-K a folder, Tab switches panes, Ctrl-Q quits.");
+    app.print(&format!("rustmatic {} editor — F5 run, Ctrl-T export Rust, Ctrl-Shift-T export project, Ctrl-Space complete, Ctrl-Q quit.", rustmatic_script::VERSION));
     app.print("Drag the mouse over output to copy it; Ctrl-Y copies the last command's output.");
     match arg {
         Some(p) if p.is_dir() => app.open_folder(&p),

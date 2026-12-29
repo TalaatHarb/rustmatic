@@ -12,9 +12,26 @@ await writeFile(join(root, 'twice.m'), 'function y = twice(x)\n  y = 2 * x;\nend
 await writeFile(join(root, 'external.mat'), await readFile(new URL('../rustmatic-script/tests/fixtures/scipy_level5.mat', import.meta.url)));
 
 const wasi = new WASI({ version: 'preview1', preopens: { '/': root }, returnOnExit: true });
-const { instance } = await WebAssembly.instantiate(await readFile(wasmPath), wasi.getImportObject());
+let x;
+let response = new Uint8Array();
+const inputReplies = [];
+const inputPrompts = [];
+const imports = {
+  ...wasi.getImportObject(),
+  rustmatic_host: {
+    read_input(ptr, len) {
+      inputPrompts.push(new TextDecoder().decode(new Uint8Array(x.memory.buffer, ptr, len)));
+      const line = inputReplies.shift();
+      if (line === undefined || line === null) return -1;
+      response = new TextEncoder().encode(line);
+      return response.length;
+    },
+    read_input_byte(index) { return response[index]; },
+  },
+};
+const { instance } = await WebAssembly.instantiate(await readFile(wasmPath), imports);
 wasi.initialize(instance);
-const x = instance.exports;
+x = instance.exports;
 
 function call(fn, src) {
   const bytes = new TextEncoder().encode(src);
@@ -26,6 +43,23 @@ function call(fn, src) {
 const exec = (src) => call('rm_exec', src);
 
 try {
+  const metadataLength = x.rm_metadata();
+  const metadata = JSON.parse(new TextDecoder().decode(new Uint8Array(x.memory.buffer, x.rm_result_ptr(), metadataLength)));
+  assert.match(metadata.version, /^\d+\.\d+\.\d+/);
+  assert.ok(metadata.completions.includes('input'));
+  assert.ok(metadata.completions.includes('sqp'));
+
+  inputReplies.push('base + 2', 'héllo', '');
+  let interactive = exec("base = 40; count = 0; for k = 1:3, count = count + 1; if k == 1, x = input('number: '); elseif k == 2, text = input('text: ', 's'); else, empty = input('empty: '); end; end; disp(x); disp(text); disp(count); disp(isempty(empty))");
+  assert.equal(interactive.error, null);
+  assert.deepEqual(inputPrompts, ['number: ', 'text: ', 'empty: ']);
+  assert.equal(interactive.output, '42\nhéllo\n3\n1\n');
+  assert.equal(exec('disp(count)').output, '3\n', 'input must not replay earlier statements');
+  inputReplies.push(null);
+  assert.match(exec("input('cancel: ')").error, /input cancelled/);
+  assert.equal(exec('disp(count)').output, '3\n', 'session survives cancellation');
+  x.rm_reset();
+
   let r = exec('x = 6;');
   assert.equal(r.error, null);
   assert.deepEqual(r.workspace, [['x', '1x1 double']]);
@@ -84,6 +118,11 @@ try {
   const fallback = call('rm_transpile', 'if false, x = 1; end; disp(x)');
   assert.equal(fallback.error, null);
   assert.match(fallback.rust, /use rustmatic_script::runtime::\*;/);
+  const project = call('rm_transpile_project', "disp(input('value: '))");
+  assert.equal(project.error, null);
+  assert.match(project.files.find(([name]) => name === 'Cargo.toml')[1], new RegExp(`rustmatic-script = "=${metadata.version.replaceAll('.', '\\.')}"`));
+  assert.match(project.files.find(([name]) => name === 'src/main.rs')[1], /use rustmatic_script::runtime::\*;/);
+  assert.match(call('rm_transpile_project', '1 +').error, /parse error/);
   console.log('rustmatic-wasm smoke test passed');
 } finally {
   await rm(root, { recursive: true, force: true });

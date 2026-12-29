@@ -5,6 +5,13 @@
 - **Web editor:** `https://rustmatic.nextechincubator.com` (Ingress -> nginx container serving
   the Vite build and `rustmatic.wasm`). Scripts run entirely in the browser; there is no backend.
 
+The container's `web/nginx.conf` sends `Cross-Origin-Opener-Policy: same-origin` and
+`Cross-Origin-Embedder-Policy: require-corp` on all responses. Preserve these headers through
+the ingress (do not add duplicate values). HTTPS plus these isolation headers enables
+SharedArrayBuffer-backed synchronous script input. Verify the deployed document headers
+with `curl -I https://rustmatic.nextechincubator.com` and `crossOriginIsolated` in the browser.
+Noninteractive scripts still work if isolation is unavailable; `input` explains the limitation.
+
 ## Prerequisites
 
 - An ingress controller with `ingressClassName: nginx`

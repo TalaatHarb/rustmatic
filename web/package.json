@@ -11,6 +11,7 @@
   },
   "description": "Browser editor for rustmatic scripts (React + WebAssembly)",
   "dependencies": {
+    "@codemirror/autocomplete": "^6.20.0",
     "@bjorn3/browser_wasi_shim": "^0.4.2",
     "@codemirror/commands": "^6.11.2",
     "@codemirror/language": "^6.13.1",

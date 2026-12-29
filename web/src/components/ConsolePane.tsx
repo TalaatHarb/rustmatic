@@ -25,14 +25,25 @@ interface Props {
   canRun: boolean;
   onCommand(cmd: string): void;
   onClear(): void;
+  completions: string[];
 }
 
-export function ConsolePane({ entries, running, canRun, onCommand, onClear }: Props) {
+export function ConsolePane({ entries, running, canRun, onCommand, onClear, completions }: Props) {
   const [cmd, setCmd] = useState('');
   const [history, setHistory] = useState<string[]>([]);
   const [histPos, setHistPos] = useState<number | null>(null);
   const scroller = useRef<HTMLDivElement>(null);
   const stick = useRef(true);
+  const [suggestionsOpen, setSuggestionsOpen] = useState(false);
+  const [selected, setSelected] = useState(0);
+  const input = useRef<HTMLInputElement>(null);
+  const prefix = /[A-Za-z_]\w*$/.exec(cmd)?.[0] ?? '';
+  const suggestions = suggestionsOpen && prefix ? completions.filter((name) => name.startsWith(prefix) && name !== prefix).slice(0, 30) : [];
+  const accept = (name: string) => {
+    setCmd(cmd.slice(0, cmd.length - prefix.length) + name);
+    setSuggestionsOpen(false);
+    input.current?.focus();
+  };
 
   useEffect(() => {
     const el = scroller.current;
@@ -94,7 +105,7 @@ export function ConsolePane({ entries, running, canRun, onCommand, onClear }: Pr
         </pre>
       </div>
       <form
-        className="flex shrink-0 items-center gap-2 border-t border-border px-3 py-1.5"
+        className="relative flex shrink-0 items-center gap-2 border-t border-border px-3 py-1.5"
         onSubmit={(e) => {
           e.preventDefault();
           submit();
@@ -104,10 +115,24 @@ export function ConsolePane({ entries, running, canRun, onCommand, onClear }: Pr
           &gt;&gt;
         </span>
         <input
+          ref={input}
           value={cmd}
-          onChange={(e) => setCmd(e.target.value)}
+          onChange={(e) => { setCmd(e.target.value); setSuggestionsOpen(true); setSelected(0); }}
+          onBlur={() => setSuggestionsOpen(false)}
           onKeyDown={(e) => {
-            if (e.key === 'ArrowUp') {
+            if (e.nativeEvent.isComposing || e.keyCode === 229) return;
+            if (e.ctrlKey && e.key === ' ') {
+              e.preventDefault();
+              setSuggestionsOpen(true);
+            } else if (suggestions.length && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
+              e.preventDefault();
+              setSelected((n) => (n + (e.key === 'ArrowDown' ? 1 : -1) + suggestions.length) % suggestions.length);
+            } else if (suggestions.length && (e.key === 'Tab' || e.key === 'Enter')) {
+              e.preventDefault();
+              accept(suggestions[selected] ?? suggestions[0]);
+            } else if (e.key === 'Escape') {
+              setSuggestionsOpen(false);
+            } else if (e.key === 'ArrowUp') {
               e.preventDefault();
               browse(-1);
             } else if (e.key === 'ArrowDown') {
@@ -116,6 +141,11 @@ export function ConsolePane({ entries, running, canRun, onCommand, onClear }: Pr
             }
           }}
           aria-label="Command"
+          role="combobox"
+          aria-autocomplete="list"
+          aria-expanded={suggestions.length > 0}
+          aria-controls="command-completions"
+          aria-activedescendant={suggestions.length ? `command-completion-${Math.min(selected, suggestions.length - 1)}` : undefined}
           placeholder={canRun ? 'Type a command and press Enter' : running ? 'Running…' : 'Interpreter not ready'}
           spellCheck={false}
           autoComplete="off"
@@ -123,6 +153,11 @@ export function ConsolePane({ entries, running, canRun, onCommand, onClear }: Pr
           enterKeyHint="send"
           className={cn('h-7 min-w-0 flex-1 bg-transparent font-mono text-[13px] outline-none placeholder:text-muted-foreground pointer-coarse:h-10 pointer-coarse:text-base')}
         />
+        {suggestions.length > 0 && <ul id="command-completions" role="listbox" aria-label="Command completions" className="absolute bottom-full left-8 z-10 max-h-48 min-w-48 overflow-auto rounded border border-border bg-background p-1 shadow-lg">
+          {suggestions.map((name, i) => <li key={name} id={`command-completion-${i}`} role="option" aria-selected={i === selected}
+            className={cn('cursor-pointer px-2 py-1 font-mono text-sm', i === selected && 'bg-accent')}
+            onMouseDown={(e) => { e.preventDefault(); accept(name); }}>{name}</li>)}
+        </ul>}
       </form>
     </section>
   );

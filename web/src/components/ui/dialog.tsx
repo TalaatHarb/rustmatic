@@ -1,4 +1,4 @@
-import { useEffect, useRef, type ReactNode } from 'react';
+import { useEffect, useId, useRef, type ReactNode } from 'react';
 import { X } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Button } from './button';
@@ -15,6 +15,7 @@ interface DialogProps {
 /** Modal built on the native <dialog> element (focus trapping, Escape and backdrop for free). */
 export function Dialog({ open, onClose, title, children, footer, className }: DialogProps) {
   const ref = useRef<HTMLDialogElement>(null);
+  const titleId = useId();
 
   useEffect(() => {
     const d = ref.current;
@@ -28,9 +29,11 @@ export function Dialog({ open, onClose, title, children, footer, className }: Di
       ref={ref}
       onClose={onClose}
       onClick={(e) => {
-        if (e.target === ref.current) onClose();
+        if (e.target !== ref.current) return;
+        const r = e.currentTarget.getBoundingClientRect();
+        if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) onClose();
       }}
-      aria-labelledby="dialog-title"
+      aria-labelledby={titleId}
       className={cn(
         'm-auto max-h-[90dvh] w-[min(32rem,calc(100vw-2rem))] rounded-lg border border-border bg-background p-0 text-foreground shadow-2xl',
         className,
@@ -39,7 +42,7 @@ export function Dialog({ open, onClose, title, children, footer, className }: Di
       {open && (
         <div className="flex h-full max-h-[90dvh] flex-col">
           <header className="flex items-center justify-between border-b border-border px-4 py-2">
-            <h2 id="dialog-title" className="text-sm font-semibold">
+            <h2 id={titleId} className="text-sm font-semibold">
               {title}
             </h2>
             <Button size="icon" aria-label="Close" onClick={onClose}>

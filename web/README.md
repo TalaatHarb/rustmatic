@@ -8,12 +8,14 @@ Features:
 
 - a project of virtual files persisted in IndexedDB, with create, rename and delete for files and folders
 - import of files or folders from disk, and export of a file or the whole project as a zip
-- an Octave/MATLAB-highlighted editor with tabs and dirty markers
+- an Octave/MATLAB-highlighted editor with tabs, dirty markers and autocomplete from the interpreter's complete metadata plus workspace variables and project functions
 - running the current file or the selection in a persistent session
 - a console with a command line and history
 - workspace variables
 - SVG figures
-- transpiling to Rust
+- transpiling to Rust, with standalone `.rs` downloads and complete Cargo project ZIPs (generated manifest/source plus virtual project assets)
+- interactive `input` without rerunning scripts, including expression and string responses
+- an interpreter version banner read from the loaded WASM module
 - light and dark themes
 
 ## Development
@@ -51,6 +53,7 @@ changes it causes.
 | Ctrl/⌘+Enter or F5 | Run the current file |
 | Shift+Ctrl/⌘+Enter or F9 | Run the selection |
 | Ctrl/⌘+/ | Toggle comment |
+| Ctrl+Space in the editor or console | Open autocomplete (arrows select, Enter accepts; Escape dismisses) |
 | ↑ / ↓ in the console | Command history |
 
 ## Deployment
@@ -59,6 +62,25 @@ changes it causes.
 Build the wasm before `npm run build` so that `dist/rustmatic.wasm` is included. The
 server should send `.wasm` files as `application/wasm` so that streaming compilation can be
 used. Without that content type, the app falls back to `WebAssembly.compile`.
+
+Interactive input needs a secure context (HTTPS or localhost) and cross-origin isolation:
+`Cross-Origin-Opener-Policy: same-origin` and `Cross-Origin-Embedder-Policy: require-corp`.
+Vite dev/preview and `nginx.conf` send both headers. The deployment ingress must preserve
+them; third-party resources need suitable CORS/CORP permissions. Static hosts that cannot
+set these headers still run noninteractive scripts, but `input` fails visibly with an
+explanation instead of silently hanging or rerunning the script.
+
+The input dialog accepts empty responses and up to 1 MiB of UTF-8 data. Oversized responses
+are rejected in the dialog so they can be shortened. Cancel unblocks the interpreter with
+an input error; Stop terminates the worker and clears session variables. Each request
+streams preceding output and its prompt to the console before showing the dialog. The
+worker waits synchronously using `Atomics.wait` on a shared response buffer, preserving the
+interpreter call stack. Reset/dispose clear pending input.
+
+For Cargo exports, extract the ZIP and run `cargo run` from its root. Generated
+`Cargo.toml` and `src/main.rs` take precedence over virtual filesystem collisions; reserved
+`src`, `.cargo`, `target` paths and `Cargo.lock` assets are not copied. Other virtual files,
+including sibling `.m` functions and data, retain their relative runtime paths.
 
 ## PWA / offline
 

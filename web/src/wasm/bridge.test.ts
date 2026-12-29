@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { callRaw, decodeExecResult, decodeTranspileResult, exec, missingExports, workspaceVars, type RustmaticExports } from './bridge';
+import { callRaw, decodeExecResult, decodeTranspileResult, exec, metadata, transpileProject, missingExports, workspaceVars, type RustmaticExports } from './bridge';
 
 /** A fake module: echoes the input into a result buffer, growing memory first to detach old views. */
 function fakeExports(respond: (input: string) => string): RustmaticExports & { freed: number[] } {
@@ -28,6 +28,8 @@ function fakeExports(respond: (input: string) => string): RustmaticExports & { f
     rm_dealloc: () => {},
     rm_exec: run,
     rm_transpile: run,
+    rm_transpile_project: run,
+    rm_metadata: () => run(0, 0),
     rm_reset: () => {},
     rm_result_ptr: () => resultPtr,
   };
@@ -83,6 +85,23 @@ describe('bridge', () => {
     expect(callRaw(ex, 'rm_transpile', 'abc')).toBe('ABC');
   });
 
+  it('reads version and full completion metadata from the module', () => {
+    const ex = fakeExports(() => JSON.stringify({ version: '9.8.7', completions: ['input', 'end', 'polyeig', 'input'] }));
+    expect(metadata(ex)).toEqual({ version: '9.8.7', completions: ['input', 'end', 'polyeig'] });
+    expect(() => metadata(fakeExports(() => '{"version":1}'))).toThrow('Invalid interpreter metadata');
+  });
+
+  it('exports a complete project through the ownership ABI including UTF-8', () => {
+    const ex = fakeExports((s) => JSON.stringify({ files: [['Cargo.toml', '[package]'], ['src/main.rs', s]], error: null }));
+    expect(transpileProject(ex, "disp('héllo')")).toEqual({ files: [['Cargo.toml', '[package]'], ['src/main.rs', "disp('héllo')"]], error: null });
+    expect(ex.freed).toHaveLength(1);
+    expect(transpileProject(fakeExports(() => '{"files":null,"error":"parse error"}'), '?')).toEqual({ files: null, error: 'parse error' });
+    expect(transpileProject(fakeExports(() => '{"files":[["Cargo.toml","manifest"]],"error":null}'), '')).toEqual({
+      files: null, error: 'Cargo project is missing its manifest or main source.',
+    });
+    expect(transpileProject(fakeExports(() => '{"files":[["Cargo.toml",42]],"error":null}'), '').error).toContain('Invalid Cargo project');
+  });
+
   it('joins workspace sizes and previews', () => {
     expect(
       workspaceVars({
@@ -99,6 +118,6 @@ describe('bridge', () => {
   });
 
   it('lists missing exports', () => {
-    expect(missingExports({ memory: 1, rm_exec: 1 })).toEqual(['rm_alloc', 'rm_dealloc', 'rm_transpile', 'rm_reset', 'rm_result_ptr']);
+    expect(missingExports({ memory: 1, rm_exec: 1 })).toEqual(['rm_alloc', 'rm_dealloc', 'rm_transpile', 'rm_transpile_project', 'rm_metadata', 'rm_reset', 'rm_result_ptr']);
   });
 });

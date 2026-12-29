@@ -38,10 +38,14 @@ impl App {
         let cmd_cursor = self.draw_command(f, cmd);
 
         let help = match (self.prompt.is_some(), self.focus) {
-            (true, _) => "Tab complete  Enter open  Ctrl-V paste  Esc cancel",
+            (true, _) => "Tab complete path  Enter confirm  Ctrl-V paste  Esc cancel",
             (_, Focus::Tree) => "↑↓ select  Enter/→ open  ← collapse  r refresh  Ctrl-B hide",
-            (_, Focus::Editor) => "F5 run  Ctrl-S save  Ctrl-O open  Shift-move/drag select  Ctrl-C/X/V copy/cut/paste  Ctrl-A all",
-            (_, Focus::Command) => "Enter run  ↑↓ history  PgUp/PgDn scroll  drag select+copy  Ctrl-C copy  Ctrl-Y copy last output",
+            (_, Focus::Editor) => {
+                "F5 run  Ctrl-S save  Ctrl-T export .rs  Ctrl-Shift-T project  Ctrl-Space complete"
+            }
+            (_, Focus::Command) => {
+                "Enter run/input  Ctrl-Space complete  Esc cancel input  ↑↓ history  PgUp/PgDn scroll"
+            }
             (_, Focus::Workspace) => "↑↓ PgUp/PgDn scroll",
         };
         let text = if self.status.is_empty() { format!(" {help}  | Tab focus  Ctrl-Q quit") } else { format!(" {}  | {help}", self.status) };
@@ -101,7 +105,12 @@ impl App {
     }
 
     fn draw_editor(&mut self, f: &mut Frame, area: Rect) -> Option<Position> {
-        let title = format!(" {}{} ", self.path.display(), if self.dirty { " *" } else { "" });
+        let title = format!(
+            " rustmatic {} — {}{} ",
+            rustmatic_script::VERSION,
+            self.path.display(),
+            if self.dirty { " *" } else { "" }
+        );
         let block = self.pane(title, Focus::Editor);
         let inner = block.inner(area);
         let total = self.editor.lines.len();
@@ -204,6 +213,12 @@ impl App {
             let mut title = match p.kind {
                 PromptKind::OpenFile => " Open file ".to_string(),
                 PromptKind::OpenFolder => " Open folder ".to_string(),
+                PromptKind::ExportRust => {
+                    " Export Rust file (existing file: repeat to overwrite) ".to_string()
+                }
+                PromptKind::ExportProject => {
+                    " Export project folder (existing files are preserved) ".to_string()
+                }
             };
             if self.dirty && p.kind == PromptKind::OpenFile {
                 title.push_str("(unsaved changes!) ");

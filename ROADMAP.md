@@ -19,11 +19,11 @@ subsystem across the core, interpreter, transpiler and web build. What each one 
 | Task | Effort | What is involved |
 |---|---|---|
 | Shape of empty text: every empty string is 0x0, so results Octave makes 1x0 (`'abc'(1:0)`, `sprintf('')`, `repmat('a',1,0)`, `strcat('','')`) differ in `size` only | M | `Value::Str` holds only the text; needs a shape on strings, touching about 300 uses, and is best done together with multi-row char arrays |
-| Wrong results in existing functions: `std`/`var` ignore `opt`, `lu` picks the last row on pivot ties, `givens(0, y)` has the wrong sign for `y < 0`, `full` rejects complex input | S | Local fixes in `reduce`, `decomp::lu_factor` (also the same pivot search in `linalg.rs` and `matfun_extra.rs`), `matfun_extra::givens` and the complex dispatch, each with an Octave case |
+| Wrong results in existing functions: `lu` picks the last row on pivot ties, `givens(0, y)` has the wrong sign for `y < 0`, `full` rejects complex input | S | Local fixes in `decomp::lu_factor` (also the same pivot search in `linalg.rs` and `matfun_extra.rs`), `matfun_extra::givens` and the complex dispatch, each with an Octave case |
 | Random `gallery` families (`randsvd`, `qmult`, `randcorr`, ...) | S | Random orthogonal factors; only checkable through properties (singular values, orthogonality) |
 | `arch_rnd`, `diffpara` | S | Formulas are short, but Octave 8.4 returns the wrong length for `arch_rnd` and fails for `diffpara`, so results need another reference |
 | Complex `toeplitz`/`hankel`, diagonal-conflict warnings, complex matrix predicates, complex set operations | S | Complex variants beside the real ones; ordering by modulus then argument for sets |
-| `cov` NaN-row options, complex statistics, `meansq`/`quantile` corner cases | S | Option parsing plus complex paths; some tests pin current behavior and must change |
+| `meansq`/`quantile` remaining corner cases | S | Pin undefined/empty behavior against Octave |
 | `spy`, `gplot`, `treeplot`, `etreeplot`, `triplot`, `qqplot`, `ppplot`, `freqz_plot`, `odeplot` | S-M | Existing SVG line and marker primitives; `treelayout` is done. Needs visual checks, not Octave value comparison |
 | Generalized `eigs`, `ichol`/`ilu` options, `spparms` | M | Generalized eigenproblem reduction, thresholded factorizations, option structs |
 | Ordered `schur`, `ordschur`, `qz`, generalized `balance` | M | Swapping 1x1/2x2 diagonal blocks and the QZ iteration (`qzhess` is done); compare invariants because vectors are not unique |
@@ -123,7 +123,7 @@ subsystem across the core, interpreter, transpiler and web build. What each one 
 - [x] Moving-window statistics `movmean`, `movsum`, `movmedian`, `movmax`, `movmin`, `movstd`, `movvar`, `movprod` (`Endpoints` `shrink`/`discard`/`fill`/numeric, `omitnan`), `normalize`, `rescale`, `histcounts` (bin counts, edges and normalizations); `'all'` for `sum`, `prod`, `max`, `min`, `mean` and similar reductions
 - [x] `rng` (seed, `'default'`, `'shuffle'`, saved state struct) and legacy `rand`/`randn`/`randi` with `'seed'`, `'state'` or `'twister'`; dynamic backend
 - [x] `quantile` methods 1-9, third `mode` output (dynamic backend), `dot` of matrices with `dim`
-- [ ] **(S)** `std`/`var` normalization option, complex statistics and `cov` NaN-row options
+- [x] `std`/`var` normalization and weights, complex descriptive statistics/covariance/correlation/quantiles, and `cov` `'omitrows'`/`'partialrows'` policies
 - [x] Probability distributions: `*pdf`, `*cdf`, `*inv` and `*rnd` families (beta, binomial, Cauchy, chi-square, discrete, empirical, exponential, F, gamma, geometric, hypergeometric, Laplace, logistic, lognormal, negative binomial, normal, Poisson, standard normal, t, discrete and continuous uniform, Weibull), `kolmogorov_smirnov_cdf`, `wienrnd`; scalar expansion of parameters, NaN for invalid parameters, draws use the shared deterministic `rand` generator
 - [x] Basic statistics `center`, `zscore`, `ranks`, `run_count`, `runlength`, `spearman`, `kendall`, `probit`, `logit`, `cloglog`, `table`, `bounds`, `mad`, `nchoosek` (including k-combinations of a vector)
 - [x] Hypothesis tests (`anova`, `bartlett_test`, `chisquare_test_*`, `cor_test`, `f_test_regression`, `hotelling_test*`, `kolmogorov_smirnov_test*`, `kruskal_wallis_test`, `manova`, `mcnemar_test`, `prop_test_2`, `run_test`, `sign_test`, `t_test*`, `u_test`, `var_test`, `welch_test`, `wilcoxon_test`, `z_test*`) and `logistic_regression`; string alternatives, named CDFs and correlation methods use the dynamic backend

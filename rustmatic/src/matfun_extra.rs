@@ -46,14 +46,19 @@ pub fn dispatch(name: &str, args: &[Matrix], nargout: usize) -> Result<Option<Ve
         }
         "linsolve" => {
             if args.len() == 3 {
-                return Err(Error::new("linsolve: the options argument is not supported"));
+                return Err(Error::new(
+                    "linsolve: the options argument is not supported",
+                ));
             }
             check_args(name, args, 2, 2, nargout, 1)?;
             vec![linsolve(&args[0], &args[1])?]
         }
         "rref" => {
             check_args(name, args, 1, 2, nargout, 2)?;
-            let tol = args.get(1).map(|t| scalar_arg(name, t, "TOL")).transpose()?;
+            let tol = args
+                .get(1)
+                .map(|t| scalar_arg(name, t, "TOL"))
+                .transpose()?;
             let (r, k) = rref(&args[0], tol)?;
             if two { vec![r, k] } else { vec![r] }
         }
@@ -62,7 +67,11 @@ pub fn dispatch(name: &str, args: &[Matrix], nargout: usize) -> Result<Option<Ve
             let x = scalar_arg(name, &args[0], "X")?;
             let y = scalar_arg(name, &args[1], "Y")?;
             let (c, s) = givens(x, y);
-            if two { vec![scalar(c), scalar(s)] } else { vec![givens_matrix(c, s)] }
+            if two {
+                vec![scalar(c), scalar(s)]
+            } else {
+                vec![givens_matrix(c, s)]
+            }
         }
         "planerot" => {
             check_args(name, args, 1, 1, nargout, 2)?;
@@ -76,7 +85,9 @@ pub fn dispatch(name: &str, args: &[Matrix], nargout: usize) -> Result<Option<Ve
         }
         "balance" => {
             if args.len() > 1 {
-                return Err(Error::new("balance: options and generalized balancing are not supported"));
+                return Err(Error::new(
+                    "balance: options and generalized balancing are not supported",
+                ));
             }
             check_args(name, args, 1, 1, nargout, 2)?;
             let (dd, aa) = balance(&args[0])?;
@@ -113,7 +124,11 @@ pub fn dispatch(name: &str, args: &[Matrix], nargout: usize) -> Result<Option<Ve
         "pascal" => {
             check_args(name, args, 1, 2, nargout, 1)?;
             let n = int_arg(name, &args[0], "N")?;
-            let t = args.get(1).map(|t| int_arg(name, t, "T")).transpose()?.unwrap_or(0);
+            let t = args
+                .get(1)
+                .map(|t| int_arg(name, t, "T"))
+                .transpose()?
+                .unwrap_or(0);
             vec![pascal(n.max(0) as usize, t)?]
         }
         "rosser" => {
@@ -149,12 +164,21 @@ pub fn dispatch(name: &str, args: &[Matrix], nargout: usize) -> Result<Option<Ve
 // Argument helpers
 // ---------------------------------------------------------------------------------------------
 
-fn check_args(name: &str, args: &[Matrix], min: usize, max: usize, nargout: usize, max_out: usize) -> Result<()> {
+fn check_args(
+    name: &str,
+    args: &[Matrix],
+    min: usize,
+    max: usize,
+    nargout: usize,
+    max_out: usize,
+) -> Result<()> {
     if args.len() < min || args.len() > max {
         return Err(Error::new(format!("Invalid call to {name}")));
     }
     if nargout > max_out {
-        return Err(Error::new(format!("{name}: function called with too many outputs")));
+        return Err(Error::new(format!(
+            "{name}: function called with too many outputs"
+        )));
     }
     Ok(())
 }
@@ -185,7 +209,9 @@ fn finite(name: &str, a: &Matrix) -> Result<()> {
     if a.iter().all(|x| x.is_finite()) {
         Ok(())
     } else {
-        Err(Error::new(format!("{name}: A must not contain Inf or NaN values")))
+        Err(Error::new(format!(
+            "{name}: A must not contain Inf or NaN values"
+        )))
     }
 }
 
@@ -201,12 +227,18 @@ fn complex_err(name: &str) -> Error {
 
 /// Maximum absolute column sum (the matrix 1-norm).
 fn norm1(a: &Matrix) -> f64 {
-    a.columns().into_iter().map(|c| c.iter().map(|x| x.abs()).sum::<f64>()).fold(0.0, f64::max)
+    a.columns()
+        .into_iter()
+        .map(|c| c.iter().map(|x| x.abs()).sum::<f64>())
+        .fold(0.0, f64::max)
 }
 
 /// Maximum absolute row sum (the matrix infinity-norm).
 fn norm_inf(a: &Matrix) -> f64 {
-    a.rows().into_iter().map(|r| r.iter().map(|x| x.abs()).sum::<f64>()).fold(0.0, f64::max)
+    a.rows()
+        .into_iter()
+        .map(|r| r.iter().map(|x| x.abs()).sum::<f64>())
+        .fold(0.0, f64::max)
 }
 
 /// Gaussian elimination with partial pivoting. Returns `None` when a pivot is not larger than
@@ -220,7 +252,14 @@ fn gauss_solve(a: &Matrix, b: &Matrix, tol: f64) -> Option<Matrix> {
     let thresh = tol * scale * n as f64;
     let (mut m, mut x) = (a.clone(), b.clone());
     for k in 0..n {
-        let p = (k..n).max_by(|&i, &j| m[[i, k]].abs().total_cmp(&m[[j, k]].abs())).unwrap();
+        let p = (k..n)
+            .max_by(|&i, &j| {
+                m[[i, k]]
+                    .abs()
+                    .total_cmp(&m[[j, k]].abs())
+                    .then_with(|| j.cmp(&i))
+            })
+            .unwrap();
         if m[[p, k]].abs() <= thresh || m[[p, k]] == 0.0 {
             return None;
         }
@@ -270,7 +309,11 @@ fn householder(x: &[f64]) -> Option<(Vec<f64>, f64)> {
 /// Applies `I - beta*v*v'` from the left to rows `r0..r0+len(v)` over the given columns.
 fn reflect_rows(m: &mut Matrix, v: &[f64], beta: f64, r0: usize, cols: Range<usize>) {
     for j in cols {
-        let s = beta * v.iter().enumerate().map(|(i, vi)| vi * m[[r0 + i, j]]).sum::<f64>();
+        let s = beta
+            * v.iter()
+                .enumerate()
+                .map(|(i, vi)| vi * m[[r0 + i, j]])
+                .sum::<f64>();
         for (i, vi) in v.iter().enumerate() {
             m[[r0 + i, j]] -= s * vi;
         }
@@ -280,7 +323,11 @@ fn reflect_rows(m: &mut Matrix, v: &[f64], beta: f64, r0: usize, cols: Range<usi
 /// Applies `I - beta*v*v'` from the right to columns `c0..c0+len(v)` over the given rows.
 fn reflect_cols(m: &mut Matrix, v: &[f64], beta: f64, c0: usize, rows: Range<usize>) {
     for i in rows {
-        let s = beta * v.iter().enumerate().map(|(j, vj)| vj * m[[i, c0 + j]]).sum::<f64>();
+        let s = beta
+            * v.iter()
+                .enumerate()
+                .map(|(j, vj)| vj * m[[i, c0 + j]])
+                .sum::<f64>();
         for (j, vj) in v.iter().enumerate() {
             m[[i, c0 + j]] -= s * vj;
         }
@@ -306,7 +353,9 @@ fn small_sylvester(a: &Matrix, b: &Matrix, c: &Matrix) -> Option<Matrix> {
         }
     }
     match gauss_solve(&k, &rhs, EPS) {
-        Some(x) => Some(Matrix::from_shape_fn((p, q), |(r, col)| x[[col * p + r, 0]])),
+        Some(x) => Some(Matrix::from_shape_fn((p, q), |(r, col)| {
+            x[[col * p + r, 0]]
+        })),
         None if c.iter().all(|&v| v == 0.0) => Some(Matrix::zeros((p, q))),
         None => None,
     }
@@ -399,7 +448,11 @@ fn standardize_block(h: &mut Matrix, u: &mut Matrix, k: usize) {
     // Eigenvector for `lambda`; the first rotation column is chosen as that eigenvector.
     let v1 = [b, lambda - a];
     let v2 = [lambda - d, c];
-    let v = if v1[0].hypot(v1[1]) > v2[0].hypot(v2[1]) { v1 } else { v2 };
+    let v = if v1[0].hypot(v1[1]) > v2[0].hypot(v2[1]) {
+        v1
+    } else {
+        v2
+    };
     let nrm = v[0].hypot(v[1]);
     let (cs, sn) = (v[0] / nrm, v[1] / nrm);
     for j in k..n {
@@ -539,7 +592,9 @@ fn sqrt_quasi(t: &Matrix, name: &str) -> Result<Matrix> {
         let p = 0.5 * (a - d);
         let disc = p * p + b * c;
         if disc >= 0.0 {
-            return Err(Error::new(format!("{name}: failed to compute the real Schur form")));
+            return Err(Error::new(format!(
+                "{name}: failed to compute the real Schur form"
+            )));
         }
         // Block eigenvalues are theta ± i*mu; alpha = Re(sqrt(theta + i*mu)) > 0.
         let mu = (-disc).sqrt();
@@ -555,12 +610,16 @@ fn sqrt_quasi(t: &Matrix, name: &str) -> Result<Matrix> {
             let (i, p) = blocks[ib];
             let mut rhs = t.slice(s![i..i + p, j..j + q]).to_owned();
             for &(k, kk) in &blocks[ib + 1..jb] {
-                rhs -= &r.slice(s![i..i + p, k..k + kk]).dot(&r.slice(s![k..k + kk, j..j + q]));
+                rhs -= &r
+                    .slice(s![i..i + p, k..k + kk])
+                    .dot(&r.slice(s![k..k + kk, j..j + q]));
             }
             let rii = r.slice(s![i..i + p, i..i + p]).to_owned();
             let rjj = r.slice(s![j..j + q, j..j + q]).to_owned();
             let x = small_sylvester(&rii, &rjj, &rhs).ok_or_else(|| {
-                Error::new(format!("{name}: matrix is singular; a square root may not exist"))
+                Error::new(format!(
+                    "{name}: matrix is singular; a square root may not exist"
+                ))
             })?;
             r.slice_mut(s![i..i + p, j..j + q]).assign(&x);
         }
@@ -624,7 +683,9 @@ pub fn logm(a: &Matrix) -> Result<Matrix> {
     let (u, mut t) = schur(a)?;
     for (re, im) in quasi_eigs(&t) {
         if im == 0.0 && re == 0.0 {
-            return Err(Error::new("logm: A is singular; the logarithm is not defined"));
+            return Err(Error::new(
+                "logm: A is singular; the logarithm is not defined",
+            ));
         }
         if im == 0.0 && re < 0.0 {
             return Err(complex_err("logm"));
@@ -634,7 +695,9 @@ pub fn logm(a: &Matrix) -> Result<Matrix> {
     let mut k = 0;
     while norm1(&(&t - &eye)) > 0.25 {
         if k >= 100 {
-            return Err(Error::new("logm: inverse scaling and squaring failed to converge"));
+            return Err(Error::new(
+                "logm: inverse scaling and squaring failed to converge",
+            ));
         }
         t = sqrt_quasi(&t, "logm")?;
         k += 1;
@@ -661,8 +724,10 @@ pub fn logm(a: &Matrix) -> Result<Matrix> {
 /// by block back-substitution and the result transformed back. A unique solution exists exactly
 /// when `A` and `-B` have no eigenvalue in common; otherwise an error is returned.
 pub fn sylvester(a: &Matrix, b: &Matrix, c: &Matrix) -> Result<Matrix> {
-    let na = square("sylvester", a).map_err(|_| Error::new("sylvester: A must be a square matrix"))?;
-    let nb = square("sylvester", b).map_err(|_| Error::new("sylvester: B must be a square matrix"))?;
+    let na =
+        square("sylvester", a).map_err(|_| Error::new("sylvester: A must be a square matrix"))?;
+    let nb =
+        square("sylvester", b).map_err(|_| Error::new("sylvester: B must be a square matrix"))?;
     if c.dim() != (na, nb) {
         return Err(Error::new("sylvester: nonconformant matrices"));
     }
@@ -682,12 +747,16 @@ pub fn sylvester(a: &Matrix, b: &Matrix, c: &Matrix) -> Result<Matrix> {
         for &(i, p) in bi.iter().rev() {
             let mut rhs = col.slice(s![i..i + p, ..]).to_owned();
             if i + p < na {
-                rhs -= &sa.slice(s![i..i + p, i + p..]).dot(&y.slice(s![i + p.., j..j + q]));
+                rhs -= &sa
+                    .slice(s![i..i + p, i + p..])
+                    .dot(&y.slice(s![i + p.., j..j + q]));
             }
             let sii = sa.slice(s![i..i + p, i..i + p]).to_owned();
             let tjj = tb.slice(s![j..j + q, j..j + q]).to_owned();
             let x = small_sylvester(&sii, &tjj, &rhs).ok_or_else(|| {
-                Error::new("sylvester: A and -B have a common eigenvalue; the solution is not unique")
+                Error::new(
+                    "sylvester: A and -B have a common eigenvalue; the solution is not unique",
+                )
             })?;
             y.slice_mut(s![i..i + p, j..j + q]).assign(&x);
         }
@@ -727,7 +796,11 @@ pub fn rcond(a: &Matrix) -> Result<f64> {
 /// Solves `A*x = b`, identical to `A \ b`: LU with partial pivoting for square `A` and the
 /// least-squares (minimum-norm) solution otherwise.
 pub fn linsolve(a: &Matrix, b: &Matrix) -> Result<Matrix> {
-    Ok(decomp::solve(&CMatrix::from_real(a.clone()), &CMatrix::from_real(b.clone()))?.re)
+    Ok(decomp::solve(
+        &CMatrix::from_real(a.clone()),
+        &CMatrix::from_real(b.clone()),
+    )?
+    .re)
 }
 
 /// Reduced row echelon form by Gauss–Jordan elimination with partial pivoting.
@@ -787,12 +860,12 @@ pub fn rref(a: &Matrix, tol: Option<f64>) -> Result<(Matrix, Matrix)> {
 /// Givens rotation coefficients `(c, s)` with `[c s; -s c] * [x; y] = [r; 0]`.
 ///
 /// `c = |x|/hypot(x,y) >= 0` and `s = sign(x)*y/hypot(x,y)` (LAPACK 3.10 `dlartg` convention);
-/// `y = 0` gives the identity and `x = 0` gives `c = 0, s = 1`.
+/// `y = 0` gives the identity and `x = 0` gives `c = 0, s = sign(y)`.
 pub fn givens(x: f64, y: f64) -> (f64, f64) {
     if y == 0.0 {
         (1.0, 0.0)
     } else if x == 0.0 {
-        (0.0, 1.0)
+        (0.0, if y < 0.0 { -1.0 } else { 1.0 })
     } else {
         let h = x.hypot(y);
         (x.abs() / h, x.signum() * y / h)
@@ -901,7 +974,9 @@ pub fn balance(a: &Matrix) -> Result<(Matrix, Matrix)> {
     };
     let (mut low, mut high) = (0usize, n);
     while high > 0 {
-        let row = (0..high).rev().find(|&j| (0..high).all(|i| i == j || m[[j, i]] == 0.0));
+        let row = (0..high)
+            .rev()
+            .find(|&j| (0..high).all(|i| i == j || m[[j, i]] == 0.0));
         match row {
             Some(j) => {
                 swap(&mut m, &mut t, j, high - 1);
@@ -923,8 +998,14 @@ pub fn balance(a: &Matrix) -> Result<(Matrix, Matrix)> {
     loop {
         let mut noconv = false;
         for i in low..high {
-            let mut c: f64 = (low..high).filter(|&j| j != i).map(|j| m[[j, i]].abs()).sum();
-            let r: f64 = (low..high).filter(|&j| j != i).map(|j| m[[i, j]].abs()).sum();
+            let mut c: f64 = (low..high)
+                .filter(|&j| j != i)
+                .map(|j| m[[j, i]].abs())
+                .sum();
+            let r: f64 = (low..high)
+                .filter(|&j| j != i)
+                .map(|j| m[[i, j]].abs())
+                .sum();
             if c == 0.0 || r == 0.0 {
                 continue;
             }
@@ -1018,7 +1099,9 @@ pub fn chol2inv(r: &Matrix) -> Result<Matrix> {
 /// (as Octave's `subspace.m`). Returns an empty matrix when either column space is trivial.
 pub fn subspace(a: &Matrix, b: &Matrix) -> Result<Matrix> {
     if a.nrows() != b.nrows() {
-        return Err(Error::new("subspace: A and B must have the same number of rows"));
+        return Err(Error::new(
+            "subspace: A and B must have the same number of rows",
+        ));
     }
     let oa = decomp::orth(&CMatrix::from_real(a.clone()))?.re;
     let ob = decomp::orth(&CMatrix::from_real(b.clone()))?.re;
@@ -1029,7 +1112,11 @@ pub fn subspace(a: &Matrix, b: &Matrix) -> Result<Matrix> {
     let c = oa.t().dot(&ob);
     let scos = svals(&c)?.iter().copied().fold(f64::INFINITY, f64::min);
     let angle = if scos * scos > 0.5 {
-        let d = if oa.ncols() >= ob.ncols() { &ob - &oa.dot(&c) } else { &oa - &ob.dot(&c.t()) };
+        let d = if oa.ncols() >= ob.ncols() {
+            &ob - &oa.dot(&c)
+        } else {
+            &oa - &ob.dot(&c.t())
+        };
         let ssin = svals(&d)?.iter().copied().fold(0.0, f64::max);
         ssin.min(1.0).asin()
     } else {
@@ -1090,7 +1177,9 @@ pub fn condeig_full(a: &Matrix) -> Result<(Matrix, Matrix, Matrix)> {
 /// * `t = 2`: transposed and permuted `t = 1` factor, a cube root of the identity.
 pub fn pascal(n: usize, t: i64) -> Result<Matrix> {
     if !matches!(t, -1..=2) {
-        return Err(Error::new(format!("pascal: T must be -1, 0, 1, or 2, found {t}")));
+        return Err(Error::new(format!(
+            "pascal: T must be -1, 0, 1, or 2, found {t}"
+        )));
     }
     let mut p = Matrix::zeros((n, n));
     for i in 0..n {
@@ -1184,8 +1273,14 @@ pub fn hadamard(n: i64) -> Result<Matrix> {
             false,
         ),
         5 => bordered(
-            &[1., -1., -1., 1., 1., 1., 1., -1., 1., -1., 1., -1., -1., -1., -1., 1., 1., -1., -1.],
-            &[1., -1., -1., 1., 1., -1., -1., -1., -1., 1., -1., 1., -1., 1., 1., 1., 1., -1., -1.],
+            &[
+                1., -1., -1., 1., 1., 1., 1., -1., 1., -1., 1., -1., -1., -1., -1., 1., 1., -1.,
+                -1.,
+            ],
+            &[
+                1., -1., -1., 1., 1., -1., -1., -1., -1., 1., -1., 1., -1., 1., 1., 1., 1., -1.,
+                -1.,
+            ],
             true,
         ),
         _ => return Err(err()),
@@ -1205,7 +1300,9 @@ fn binomial(n: usize, k: usize) -> f64 {
         return 0.0;
     }
     let k = k.min(n - k);
-    (0..k).fold(1.0, |acc, i| acc * (n - i) as f64 / (i + 1) as f64).round()
+    (0..k)
+        .fold(1.0, |acc, i| acc * (n - i) as f64 / (i + 1) as f64)
+        .round()
 }
 
 /// Exact inverse of the order-`n` Hilbert matrix from the closed form
@@ -1234,14 +1331,21 @@ mod tests {
     }
 
     fn test_matrix() -> Matrix {
-        array![[4.0, 1.0, -2.0, 2.0], [1.0, 2.0, 0.0, 1.0], [-2.0, 3.0, 3.0, -2.0], [2.0, -5.0, -2.0, -1.0]]
+        array![
+            [4.0, 1.0, -2.0, 2.0],
+            [1.0, 2.0, 0.0, 1.0],
+            [-2.0, 3.0, 3.0, -2.0],
+            [2.0, -5.0, -2.0, -1.0]
+        ]
     }
 
     #[test]
     fn schur_handles_larger_and_hard_matrices() {
         let mut seed = 12345u64;
         let mut rnd = || {
-            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            seed = seed
+                .wrapping_mul(6364136223846793005)
+                .wrapping_add(1442695040888963407);
             (seed >> 11) as f64 / (1u64 << 53) as f64 - 0.5
         };
         let a = Matrix::from_shape_fn((15, 15), |_| rnd());
@@ -1268,7 +1372,12 @@ mod tests {
 
     #[test]
     fn schur_reconstructs_and_is_quasi_triangular() {
-        let rot = array![[0.0, 1.0, 2.0, 0.5], [-1.0, 0.0, 1.0, 3.0], [0.2, -0.3, 1.0, 1.0], [1.0, 2.0, -4.0, 2.0]];
+        let rot = array![
+            [0.0, 1.0, 2.0, 0.5],
+            [-1.0, 0.0, 1.0, 3.0],
+            [0.2, -0.3, 1.0, 1.0],
+            [1.0, 2.0, -4.0, 2.0]
+        ];
         for a in [test_matrix(), rot, array![[0.0, 1.0], [-2.0, -3.0]]] {
             let n = a.nrows();
             let (u, s) = schur(&a).unwrap();
@@ -1301,8 +1410,17 @@ mod tests {
         let spd = array![[5.0, 2.0, 0.0], [2.0, 5.0, 2.0], [0.0, 2.0, 5.0]];
         let z = sqrtm(&spd).unwrap();
         assert!(close(&z.dot(&z), &spd, 1e-10));
-        assert!(close(&sqrtm(&Matrix::zeros((2, 2))).unwrap(), &Matrix::zeros((2, 2)), 0.0));
-        assert!(sqrtm(&array![[-1.0, 0.0], [0.0, 2.0]]).unwrap_err().0.contains("complex"));
+        assert!(close(
+            &sqrtm(&Matrix::zeros((2, 2))).unwrap(),
+            &Matrix::zeros((2, 2)),
+            0.0
+        ));
+        assert!(
+            sqrtm(&array![[-1.0, 0.0], [0.0, 2.0]])
+                .unwrap_err()
+                .0
+                .contains("complex")
+        );
     }
 
     #[test]
@@ -1314,16 +1432,33 @@ mod tests {
         let l = logm(&big).unwrap();
         let back = decomp::expm(&CMatrix::from_real(l)).unwrap().re;
         assert!(close(&back, &big, 1e-9));
-        assert!(close(&logm(&Matrix::eye(3)).unwrap(), &Matrix::zeros((3, 3)), 1e-15));
+        assert!(close(
+            &logm(&Matrix::eye(3)).unwrap(),
+            &Matrix::zeros((3, 3)),
+            1e-15
+        ));
         assert!(logm(&array![[1.0, 2.0], [2.0, 4.0]]).is_err());
-        assert!(logm(&array![[-1.0, 0.0], [0.0, 1.0]]).unwrap_err().0.contains("complex"));
+        assert!(
+            logm(&array![[-1.0, 0.0], [0.0, 1.0]])
+                .unwrap_err()
+                .0
+                .contains("complex")
+        );
     }
 
     #[test]
     fn sylvester_matches_octave_example() {
-        let (a, b, c) = (array![[1.0, 2.0], [3.0, 4.0]], array![[5.0, 6.0], [7.0, 8.0]], array![[9.0, 10.0], [11.0, 12.0]]);
+        let (a, b, c) = (
+            array![[1.0, 2.0], [3.0, 4.0]],
+            array![[5.0, 6.0], [7.0, 8.0]],
+            array![[9.0, 10.0], [11.0, 12.0]],
+        );
         let x = sylvester(&a, &b, &c).unwrap();
-        assert!(close(&x, &array![[0.5, 2.0 / 3.0], [2.0 / 3.0, 0.5]], 1e-12));
+        assert!(close(
+            &x,
+            &array![[0.5, 2.0 / 3.0], [2.0 / 3.0, 0.5]],
+            1e-12
+        ));
         let a3 = test_matrix();
         let b2 = array![[0.0, 1.0], [-2.0, 0.5]];
         let c2 = Matrix::from_shape_fn((4, 2), |(i, j)| (i + 2 * j) as f64 - 1.5);
@@ -1342,17 +1477,30 @@ mod tests {
 
     #[test]
     fn row_reduction_and_linsolve() {
-        let out = call("rref", &[array![[1.0, 2.0, 3.0], [4.0, 5.0, 6.0], [7.0, 8.0, 9.0]]], 2).unwrap();
-        assert!(close(&out[0], &array![[1.0, 0.0, -1.0], [0.0, 1.0, 2.0], [0.0, 0.0, 0.0]], 1e-12));
+        let out = call(
+            "rref",
+            &[array![[1.0, 2.0, 3.0], [4.0, 5.0, 6.0], [7.0, 8.0, 9.0]]],
+            2,
+        )
+        .unwrap();
+        assert!(close(
+            &out[0],
+            &array![[1.0, 0.0, -1.0], [0.0, 1.0, 2.0], [0.0, 0.0, 0.0]],
+            1e-12
+        ));
         assert_eq!(out[1], crate::row(vec![1.0, 2.0]));
         let x = linsolve(&array![[2.0, 1.0], [1.0, 3.0]], &crate::col(vec![3.0, 5.0])).unwrap();
         assert!(close(&x, &crate::col(vec![0.8, 1.4]), 1e-12));
-        assert_eq!(call("linsolve", &[Matrix::eye(1)], 1).unwrap_err().0, "Invalid call to linsolve");
+        assert_eq!(
+            call("linsolve", &[Matrix::eye(1)], 1).unwrap_err().0,
+            "Invalid call to linsolve"
+        );
     }
 
     #[test]
     fn rotations_and_reflections() {
         let r = std::f64::consts::FRAC_1_SQRT_2;
+        assert_eq!(givens(0.0, -2.0), (0.0, -1.0));
         let g = call("givens", &[scalar(1.0), scalar(1.0)], 1).unwrap();
         assert!(close(&g[0], &array![[r, r], [-r, r]], 1e-15));
         let (g, y) = planerot(&crate::col(vec![3.0, -4.0])).unwrap();
@@ -1361,10 +1509,16 @@ mod tests {
         let (_, y) = planerot(&crate::col(vec![-3.0, 4.0])).unwrap();
         assert!(y[[1, 0]].abs() < 1e-15 && (y[[0, 0]].abs() - 5.0).abs() < 1e-12);
         let (v, beta, zer) = housh(&crate::col(vec![3.0, 4.0]), 1, 0.0).unwrap();
-        assert!(close(&v, &crate::col(vec![2.0, 1.0]), 1e-15) && (beta - 0.4).abs() < 1e-15 && !zer);
+        assert!(
+            close(&v, &crate::col(vec![2.0, 1.0]), 1e-15) && (beta - 0.4).abs() < 1e-15 && !zer
+        );
         let (_, beta, zer) = housh(&Matrix::zeros((3, 1)), 1, 0.0).unwrap();
         assert!(beta == 0.0 && zer);
-        let (y, h) = mgorth(&crate::col(vec![1.0, 2.0, 2.0]), &crate::col(vec![1.0, 0.0, 0.0])).unwrap();
+        let (y, h) = mgorth(
+            &crate::col(vec![1.0, 2.0, 2.0]),
+            &crate::col(vec![1.0, 0.0, 0.0]),
+        )
+        .unwrap();
         assert!(close(&y, &crate::col(vec![0.0, r, r]), 1e-15));
         assert!(close(&h, &crate::row(vec![1.0, 8f64.sqrt()]), 1e-15));
     }
@@ -1397,7 +1551,11 @@ mod tests {
         let quarter = std::f64::consts::FRAC_PI_4;
         let a = subspace(&crate::col(vec![1.0, 0.0]), &crate::col(vec![1.0, 1.0])).unwrap();
         assert!((a[[0, 0]] - quarter).abs() < 1e-12);
-        let b = subspace(&crate::col(vec![1.0, 0.0, 0.0]), &crate::col(vec![0.0, 1.0, 0.0])).unwrap();
+        let b = subspace(
+            &crate::col(vec![1.0, 0.0, 0.0]),
+            &crate::col(vec![0.0, 1.0, 0.0]),
+        )
+        .unwrap();
         assert!((b[[0, 0]] - std::f64::consts::FRAC_PI_2).abs() < 1e-12);
         let c = subspace(&crate::col(vec![1.0, 1e-9]), &crate::col(vec![1.0, 0.0])).unwrap();
         assert!((c[[0, 0]] - 1e-9).abs() < 1e-15);
@@ -1407,7 +1565,11 @@ mod tests {
     fn eigenvalue_condition_numbers() {
         let c = condeig(&array![[1.0, 2.0], [3.0, 4.0]]).unwrap();
         assert!(c.iter().all(|&x| (x - 1.0150).abs() < 1e-4));
-        assert!(close(&condeig(&array![[2.0, 1.0], [1.0, 2.0]]).unwrap(), &Matrix::ones((2, 1)), 1e-12));
+        assert!(close(
+            &condeig(&array![[2.0, 1.0], [1.0, 2.0]]).unwrap(),
+            &Matrix::ones((2, 1)),
+            1e-12
+        ));
         assert!(condeig(&array![[0.0, 1.0], [-1.0, 0.0]]).is_ok());
         assert!(call("condeig", &[array![[0.0, 1.0], [-1.0, 0.0]]], 3).is_err());
     }
@@ -1415,9 +1577,20 @@ mod tests {
     #[test]
     fn famous_matrices() {
         let p = pascal(4, 0).unwrap();
-        assert_eq!(p, array![[1.0, 1.0, 1.0, 1.0], [1.0, 2.0, 3.0, 4.0], [1.0, 3.0, 6.0, 10.0], [1.0, 4.0, 10.0, 20.0]]);
+        assert_eq!(
+            p,
+            array![
+                [1.0, 1.0, 1.0, 1.0],
+                [1.0, 2.0, 3.0, 4.0],
+                [1.0, 3.0, 6.0, 10.0],
+                [1.0, 4.0, 10.0, 20.0]
+            ]
+        );
         let l = pascal(3, 1).unwrap();
-        assert_eq!(l, array![[1.0, 0.0, 0.0], [1.0, -1.0, 0.0], [1.0, -2.0, 1.0]]);
+        assert_eq!(
+            l,
+            array![[1.0, 0.0, 0.0], [1.0, -1.0, 0.0], [1.0, -2.0, 1.0]]
+        );
         assert_eq!(l.dot(&l), Matrix::eye(3));
         assert_eq!(pascal(3, -1).unwrap(), l.mapv(f64::abs));
         for n in [3, 4] {
@@ -1433,7 +1606,10 @@ mod tests {
         let (_, k) = rref(&shifted, Some(1e-6)).unwrap();
         assert_eq!(k.len(), 6);
 
-        assert_eq!(wilkinson(3), array![[1.0, 1.0, 0.0], [1.0, 0.0, 1.0], [0.0, 1.0, 1.0]]);
+        assert_eq!(
+            wilkinson(3),
+            array![[1.0, 1.0, 0.0], [1.0, 0.0, 1.0], [0.0, 1.0, 1.0]]
+        );
         assert_eq!(wilkinson(4)[[0, 0]], 1.5);
 
         for n in [1, 2, 8, 12, 20, 24, 40] {
@@ -1443,7 +1619,14 @@ mod tests {
         }
         assert!(hadamard(6).is_err() && hadamard(5).is_err());
 
-        assert_eq!(invhilb(3), array![[9.0, -36.0, 30.0], [-36.0, 192.0, -180.0], [30.0, -180.0, 180.0]]);
+        assert_eq!(
+            invhilb(3),
+            array![
+                [9.0, -36.0, 30.0],
+                [-36.0, 192.0, -180.0],
+                [30.0, -180.0, 180.0]
+            ]
+        );
         let h = crate::matrix_extra::hilb(6).unwrap();
         assert!(close(&invhilb(6).dot(&h), &Matrix::eye(6), 1e-6));
     }
@@ -1451,7 +1634,10 @@ mod tests {
     #[test]
     fn arity_errors_and_unknown_names() {
         assert_eq!(call("hess", &[], 1).unwrap_err().0, "Invalid call to hess");
-        assert_eq!(call("rosser", &[scalar(1.0)], 1).unwrap_err().0, "Invalid call to rosser");
+        assert_eq!(
+            call("rosser", &[scalar(1.0)], 1).unwrap_err().0,
+            "Invalid call to rosser"
+        );
         assert!(dispatch("not_a_function", &[], 1).unwrap().is_none());
         let out = call("schur", &[array![[1.0, 2.0], [3.0, 4.0]]], 2).unwrap();
         assert_eq!(out.len(), 2);

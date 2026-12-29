@@ -4,7 +4,9 @@ use crate::{Error, Matrix, Result};
 
 fn square(a: &Matrix, what: &str) -> Result<usize> {
     if a.nrows() != a.ncols() {
-        return Err(Error::new(format!("{what}: argument must be a square matrix")));
+        return Err(Error::new(format!(
+            "{what}: argument must be a square matrix"
+        )));
     }
     Ok(a.nrows())
 }
@@ -16,7 +18,14 @@ pub fn det(a: &Matrix) -> Result<f64> {
     let mut m = a.clone();
     let mut d = 1.0;
     for k in 0..n {
-        let p = (k..n).max_by(|&i, &j| m[[i, k]].abs().total_cmp(&m[[j, k]].abs())).unwrap();
+        let p = (k..n)
+            .max_by(|&i, &j| {
+                m[[i, k]]
+                    .abs()
+                    .total_cmp(&m[[j, k]].abs())
+                    .then_with(|| j.cmp(&i))
+            })
+            .unwrap();
         if m[[p, k]] == 0.0 {
             return Ok(0.0);
         }
@@ -44,13 +53,23 @@ pub fn solve(a: &Matrix, b: &Matrix) -> Result<Matrix> {
     if b.nrows() != n {
         return Err(Error::new(format!(
             "operator \\: nonconformant arguments (op1 is {}x{}, op2 is {}x{})",
-            n, n, b.nrows(), b.ncols()
+            n,
+            n,
+            b.nrows(),
+            b.ncols()
         )));
     }
     let mut m = a.clone();
     let mut x = b.clone();
     for k in 0..n {
-        let p = (k..n).max_by(|&i, &j| m[[i, k]].abs().total_cmp(&m[[j, k]].abs())).unwrap();
+        let p = (k..n)
+            .max_by(|&i, &j| {
+                m[[i, k]]
+                    .abs()
+                    .total_cmp(&m[[j, k]].abs())
+                    .then_with(|| j.cmp(&i))
+            })
+            .unwrap();
         if m[[p, k]].abs() < 1e-14 {
             return Err(Error::new("matrix singular to machine precision"));
         }
@@ -114,8 +133,16 @@ pub fn cross(a: &Matrix, b: &Matrix) -> Result<Matrix> {
         return Err(Error::new("cross: both X and Y must have 3 elements"));
     }
     let (x, y): (Vec<f64>, Vec<f64>) = (a.iter().copied().collect(), b.iter().copied().collect());
-    let v = vec![x[1] * y[2] - x[2] * y[1], x[2] * y[0] - x[0] * y[2], x[0] * y[1] - x[1] * y[0]];
-    Ok(if a.nrows() == 1 { crate::row(v) } else { crate::col(v) })
+    let v = vec![
+        x[1] * y[2] - x[2] * y[1],
+        x[2] * y[0] - x[0] * y[2],
+        x[0] * y[1] - x[1] * y[0],
+    ];
+    Ok(if a.nrows() == 1 {
+        crate::row(v)
+    } else {
+        crate::col(v)
+    })
 }
 
 #[cfg(test)]
@@ -138,7 +165,11 @@ mod tests {
 
     #[test]
     fn cross_product() {
-        let r = cross(&crate::row(vec![1.0, 0.0, 0.0]), &crate::row(vec![0.0, 1.0, 0.0])).unwrap();
+        let r = cross(
+            &crate::row(vec![1.0, 0.0, 0.0]),
+            &crate::row(vec![0.0, 1.0, 0.0]),
+        )
+        .unwrap();
         assert_eq!(r, crate::row(vec![0.0, 0.0, 1.0]));
     }
 }

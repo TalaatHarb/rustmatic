@@ -1,5 +1,5 @@
-use rustmatic_script::{run_to_string, with_big_stack};
 use rustmatic_script::transpile::transpile_numeric;
+use rustmatic_script::{run_to_string, with_big_stack};
 
 #[test]
 fn real_only_builtins_reject_non_numeric_arguments() {
@@ -15,10 +15,7 @@ fn real_only_builtins_reject_non_numeric_arguments() {
         ("polyvalm", vec!["VALUE, eye(2)", "[1 2], VALUE"]),
         ("polyreduce", vec!["VALUE"]),
         ("polyaffine", vec!["VALUE, [0 1]", "[1 2], VALUE"]),
-        (
-            "conv",
-            vec!["VALUE, [1 2]", "[1 2], VALUE"],
-        ),
+        ("conv", vec!["VALUE, [1 2]", "[1 2], VALUE"]),
         ("hilb", vec!["VALUE"]),
         ("vander", vec!["VALUE", "[1 2], VALUE"]),
         ("rot90", vec!["VALUE", "[1 2], VALUE"]),
@@ -42,8 +39,18 @@ fn real_only_builtins_reject_non_numeric_arguments() {
         for args in arguments {
             for (value, kind) in [("'same'", "string"), ("1+2i", "complex")] {
                 // Set operations accept char arguments (Octave char sets).
-                let char_sets = ["unique", "union", "intersect", "setdiff", "setxor", "ismember"];
+                let char_sets = [
+                    "unique",
+                    "union",
+                    "intersect",
+                    "setdiff",
+                    "setxor",
+                    "ismember",
+                ];
                 if kind == "string" && char_sets.contains(&name) {
+                    continue;
+                }
+                if kind == "complex" && matches!(name, "cov" | "corr") {
                     continue;
                 }
                 let src = format!(
@@ -75,10 +82,7 @@ fn transpiler_rejects_non_numeric_builtin_literals() {
         ("polyvalm", vec!["VALUE, eye(2)", "[1 2], VALUE"]),
         ("polyreduce", vec!["VALUE"]),
         ("polyaffine", vec!["VALUE, [0 1]", "[1 2], VALUE"]),
-        (
-            "conv",
-            vec!["VALUE, [1 2]", "[1 2], VALUE"],
-        ),
+        ("conv", vec!["VALUE, [1 2]", "[1 2], VALUE"]),
         ("hilb", vec!["VALUE"]),
         ("vander", vec!["VALUE", "[1 2], VALUE"]),
         ("rot90", vec!["VALUE", "[1 2], VALUE"]),

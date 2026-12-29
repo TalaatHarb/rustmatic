@@ -30,7 +30,10 @@ pub fn dispatch(name: &str, args: &[Matrix], nargout: usize) -> Result<Option<Ve
                 3 => sparse(&args[0], &args[1], &args[2], None, false)?,
                 4 => return Err(invalid(name)),
                 _ => {
-                    let unique = args.get(5).and_then(str_arg).is_some_and(|s| s.eq_ignore_ascii_case("unique"));
+                    let unique = args
+                        .get(5)
+                        .and_then(str_arg)
+                        .is_some_and(|s| s.eq_ignore_ascii_case("unique"));
                     let size = (uint(name, &args[3])?, uint(name, &args[4])?);
                     sparse(&args[0], &args[1], &args[2], Some(size), unique)?
                 }
@@ -42,12 +45,17 @@ pub fn dispatch(name: &str, args: &[Matrix], nargout: usize) -> Result<Option<Ve
         }
         "spalloc" => {
             check(name, args, 2, 3, nargout, 1)?;
-            vec![Matrix::zeros((uint(name, &args[0])?, uint(name, &args[1])?))]
+            vec![Matrix::zeros((
+                uint(name, &args[0])?,
+                uint(name, &args[1])?,
+            ))]
         }
         "speye" => {
             check(name, args, 1, 2, nargout, 1)?;
             let (m, n) = size_args(name, args)?;
-            vec![Matrix::from_shape_fn((m, n), |(i, j)| f64::from(u8::from(i == j)))]
+            vec![Matrix::from_shape_fn((m, n), |(i, j)| {
+                f64::from(u8::from(i == j))
+            })]
         }
         "spones" => {
             check(name, args, 1, 1, nargout, 1)?;
@@ -73,7 +81,12 @@ pub fn dispatch(name: &str, args: &[Matrix], nargout: usize) -> Result<Option<Ve
                 _ => {
                     check(name, args, 4, 4, nargout, 1)?;
                     let d = int_list(name, &args[1])?;
-                    vec![spdiags_build(&args[0], &d, uint(name, &args[2])?, uint(name, &args[3])?)?]
+                    vec![spdiags_build(
+                        &args[0],
+                        &d,
+                        uint(name, &args[2])?,
+                        uint(name, &args[3])?,
+                    )?]
                 }
             }
         }
@@ -82,7 +95,12 @@ pub fn dispatch(name: &str, args: &[Matrix], nargout: usize) -> Result<Option<Ve
             let normal = name == "sprandn";
             vec![match args.len() {
                 1 => sprand_like(&args[0], normal),
-                3 => sprand(uint(name, &args[0])?, uint(name, &args[1])?, num(name, &args[2])?, normal)?,
+                3 => sprand(
+                    uint(name, &args[0])?,
+                    uint(name, &args[1])?,
+                    num(name, &args[2])?,
+                    normal,
+                )?,
                 _ => return Err(invalid(name)),
             }]
         }
@@ -136,7 +154,9 @@ pub fn dispatch(name: &str, args: &[Matrix], nargout: usize) -> Result<Option<Ve
         "amd" | "symamd" | "colamd" | "csymamd" | "ccolamd" => {
             check(name, args, 1, 3, nargout, 1)?;
             let cmember = match (name, args.get(2)) {
-                ("csymamd" | "ccolamd", Some(c)) if !c.is_empty() => Some(c.iter().copied().collect::<Vec<f64>>()),
+                ("csymamd" | "ccolamd", Some(c)) if !c.is_empty() => {
+                    Some(c.iter().copied().collect::<Vec<f64>>())
+                }
                 ("csymamd" | "ccolamd", _) => None,
                 (_, Some(_)) => return Err(invalid(name)),
                 _ => None,
@@ -151,7 +171,10 @@ pub fn dispatch(name: &str, args: &[Matrix], nargout: usize) -> Result<Option<Ve
         "dmperm" => {
             check(name, args, 1, 1, nargout, 1)?;
             let m = max_matching(&args[0]);
-            vec![row(m.iter().map(|r| r.map_or(0.0, |r| (r + 1) as f64)).collect())]
+            vec![row(m
+                .iter()
+                .map(|r| r.map_or(0.0, |r| (r + 1) as f64))
+                .collect())]
         }
         "sprank" => {
             check(name, args, 1, 1, nargout, 1)?;
@@ -161,7 +184,9 @@ pub fn dispatch(name: &str, args: &[Matrix], nargout: usize) -> Result<Option<Ve
             check(name, args, 1, 2, nargout, 5)?;
             let typ = match args.get(1) {
                 None => "sym".to_string(),
-                Some(t) => str_arg(t).ok_or_else(|| Error::new("symbfact: TYP must be a string"))?,
+                Some(t) => {
+                    str_arg(t).ok_or_else(|| Error::new("symbfact: TYP must be a string"))?
+                }
             };
             let s = symbfact(&args[0], &typ)?;
             vec![
@@ -179,7 +204,10 @@ pub fn dispatch(name: &str, args: &[Matrix], nargout: usize) -> Result<Option<Ve
         }
         "normest" => {
             check(name, args, 1, 2, nargout, 2)?;
-            let tol = opt(args, 1).map(|t| num(name, t)).transpose()?.unwrap_or(1e-6);
+            let tol = opt(args, 1)
+                .map(|t| num(name, t))
+                .transpose()?
+                .unwrap_or(1e-6);
             let (e, c) = normest(&args[0], tol);
             vec![scalar(e), scalar(c as f64)]
         }
@@ -198,10 +226,15 @@ pub fn dispatch(name: &str, args: &[Matrix], nargout: usize) -> Result<Option<Ve
             let a = &args[0];
             if let Some(b) = args.get(1) {
                 if b.dim() == a.dim() && a.len() > 1 {
-                    return Err(Error::new("eigs: generalized eigenvalue problems are not supported"));
+                    return Err(Error::new(
+                        "eigs: generalized eigenvalue problems are not supported",
+                    ));
                 }
             }
-            let k = opt(args, 1).map(|k| uint(name, k)).transpose()?.unwrap_or(6);
+            let k = opt(args, 1)
+                .map(|k| uint(name, k))
+                .transpose()?
+                .unwrap_or(6);
             let (v, d) = match args.get(2) {
                 None => eigs(a, k, "lm")?,
                 Some(s) => match str_arg(s) {
@@ -217,7 +250,10 @@ pub fn dispatch(name: &str, args: &[Matrix], nargout: usize) -> Result<Option<Ve
         }
         "svds" => {
             check(name, args, 1, 3, nargout, 4)?;
-            let k = opt(args, 1).map(|k| uint(name, k)).transpose()?.unwrap_or(6);
+            let k = opt(args, 1)
+                .map(|k| uint(name, k))
+                .transpose()?
+                .unwrap_or(6);
             let sigma = match args.get(2) {
                 None => None,
                 Some(s) => match str_arg(s).map(|s| s.to_ascii_lowercase()).as_deref() {
@@ -272,12 +308,21 @@ fn invalid(name: &str) -> Error {
     Error::new(format!("Invalid call to {name}"))
 }
 
-fn check(name: &str, args: &[Matrix], min: usize, max: usize, nargout: usize, maxout: usize) -> Result<()> {
+fn check(
+    name: &str,
+    args: &[Matrix],
+    min: usize,
+    max: usize,
+    nargout: usize,
+    maxout: usize,
+) -> Result<()> {
     if args.len() < min || args.len() > max {
         return Err(invalid(name));
     }
     if nargout > maxout {
-        return Err(Error::new(format!("{name}: function called with too many outputs")));
+        return Err(Error::new(format!(
+            "{name}: function called with too many outputs"
+        )));
     }
     Ok(())
 }
@@ -293,7 +338,9 @@ fn num(name: &str, m: &Matrix) -> Result<f64> {
 fn uint(name: &str, m: &Matrix) -> Result<usize> {
     let v = num(name, m)?;
     if v < 0.0 || v.fract() != 0.0 || !v.is_finite() {
-        return Err(Error::new(format!("{name}: dimensions must be non-negative integers")));
+        return Err(Error::new(format!(
+            "{name}: dimensions must be non-negative integers"
+        )));
     }
     Ok(v as usize)
 }
@@ -305,7 +352,9 @@ fn int_list(name: &str, m: &Matrix) -> Result<Vec<i64>> {
             if v.fract() == 0.0 && v.is_finite() {
                 Ok(v as i64)
             } else {
-                Err(Error::new(format!("{name}: diagonal indices must be integers")))
+                Err(Error::new(format!(
+                    "{name}: diagonal indices must be integers"
+                )))
             }
         })
         .collect()
@@ -318,10 +367,20 @@ fn opt(args: &[Matrix], i: usize) -> Option<&Matrix> {
 
 /// Interprets a row of character codes (how the interpreter passes strings) as text.
 fn str_arg(m: &Matrix) -> Option<String> {
-    if m.nrows() != 1 || m.is_empty() || !m.iter().all(|&c| c.fract() == 0.0 && (32.0..127.0).contains(&c)) {
+    if m.nrows() != 1
+        || m.is_empty()
+        || !m
+            .iter()
+            .all(|&c| c.fract() == 0.0 && (32.0..127.0).contains(&c))
+    {
         return None;
     }
-    Some(m.iter().map(|&c| c as u8 as char).collect::<String>().to_ascii_lowercase())
+    Some(
+        m.iter()
+            .map(|&c| c as u8 as char)
+            .collect::<String>()
+            .to_ascii_lowercase(),
+    )
 }
 
 fn size_args(name: &str, args: &[Matrix]) -> Result<(usize, usize)> {
@@ -344,7 +403,10 @@ fn colmajor(m: &Matrix) -> Vec<f64> {
 }
 
 fn to_row_1based(v: &[Option<usize>]) -> Matrix {
-    row(v.iter().map(|p| p.map_or(0.0, |p| (p + 1) as f64)).collect())
+    row(v
+        .iter()
+        .map(|p| p.map_or(0.0, |p| (p + 1) as f64))
+        .collect())
 }
 
 fn to_row_1based_plain(v: &[usize]) -> Matrix {
@@ -375,7 +437,13 @@ fn square(name: &str, a: &Matrix) -> Result<usize> {
 /// equivalent of Octave's `sparse(i, j, sv[, m, n])`. Scalar `i`, `j` or `sv` are expanded to
 /// the common length; duplicate positions are summed unless `unique` is set, in which case the
 /// last value wins. Without `size` the result is `max(i) x max(j)`.
-pub fn sparse(i: &Matrix, j: &Matrix, sv: &Matrix, size: Option<(usize, usize)>, unique: bool) -> Result<Matrix> {
+pub fn sparse(
+    i: &Matrix,
+    j: &Matrix,
+    sv: &Matrix,
+    size: Option<(usize, usize)>,
+    unique: bool,
+) -> Result<Matrix> {
     let (iv, jv, vv) = (colmajor(i), colmajor(j), colmajor(sv));
     let lens = [iv.len(), jv.len(), vv.len()];
     let len = lens.iter().copied().filter(|&l| l != 1).max().unwrap_or(1);
@@ -388,7 +456,9 @@ pub fn sparse(i: &Matrix, j: &Matrix, sv: &Matrix, size: Option<(usize, usize)>,
         let (r, c) = (at(&iv, k), at(&jv, k));
         for (x, what) in [(r, "row"), (c, "column")] {
             if x < 1.0 || x.fract() != 0.0 || !x.is_finite() {
-                return Err(Error::new(format!("sparse: {what} index {x} out of bound; value must be a positive integer")));
+                return Err(Error::new(format!(
+                    "sparse: {what} index {x} out of bound; value must be a positive integer"
+                )));
             }
         }
         entries.push((r as usize - 1, c as usize - 1, at(&vv, k)));
@@ -401,10 +471,16 @@ pub fn sparse(i: &Matrix, j: &Matrix, sv: &Matrix, size: Option<(usize, usize)>,
     let mut s = Matrix::zeros((m, n));
     for (r, c, v) in entries {
         if r >= m {
-            return Err(Error::new(format!("sparse: row index {} out of bound {m}", r + 1)));
+            return Err(Error::new(format!(
+                "sparse: row index {} out of bound {m}",
+                r + 1
+            )));
         }
         if c >= n {
-            return Err(Error::new(format!("sparse: column index {} out of bound {n}", c + 1)));
+            return Err(Error::new(format!(
+                "sparse: column index {} out of bound {n}",
+                c + 1
+            )));
         }
         if unique {
             s[[r, c]] = v;
@@ -457,13 +533,23 @@ pub fn spdiags_extract(a: &Matrix, d: Option<&[i64]>) -> (Matrix, Vec<i64>) {
 
 fn spdiags_place(target: &mut Matrix, v: &Matrix, d: &[i64]) -> Result<()> {
     let (m, n) = target.dim();
-    let v = if d.len() == 1 && v.nrows() == 1 { v.t().to_owned() } else { v.clone() };
+    let v = if d.len() == 1 && v.nrows() == 1 {
+        v.t().to_owned()
+    } else {
+        v.clone()
+    };
     if v.ncols() != d.len() {
-        return Err(Error::new("spdiags: number of columns of V must match the number of diagonals D"));
+        return Err(Error::new(
+            "spdiags: number of columns of V must match the number of diagonals D",
+        ));
     }
     for (k, &dk) in d.iter().enumerate() {
         for r in 0..v.nrows() {
-            let (i, j) = if m >= n { (r as i64 - dk, r as i64) } else { (r as i64, r as i64 + dk) };
+            let (i, j) = if m >= n {
+                (r as i64 - dk, r as i64)
+            } else {
+                (r as i64, r as i64 + dk)
+            };
             if i >= 0 && j >= 0 && (i as usize) < m && (j as usize) < n {
                 target[[i as usize, j as usize]] += v[[r, k]];
             }
@@ -527,7 +613,15 @@ pub fn sprand(m: usize, n: usize, density: f64, normal: bool) -> Result<Matrix> 
 
 /// Random matrix with the nonzero pattern of `s` (`sprand(S)` / `sprandn(S)`).
 pub fn sprand_like(s: &Matrix, normal: bool) -> Matrix {
-    s.mapv(|x| if x == 0.0 { 0.0 } else if normal { randn() } else { rand_f64() })
+    s.mapv(|x| {
+        if x == 0.0 {
+            0.0
+        } else if normal {
+            randn()
+        } else {
+            rand_f64()
+        }
+    })
 }
 
 /// Random symmetric `n x n` matrix with standard normal entries, picking
@@ -569,7 +663,9 @@ pub fn sprandsym_like(s: &Matrix) -> Result<Matrix> {
 /// (`spconvert`). Rows with zero values may be used to fix the final size.
 pub fn spconvert(m: &Matrix) -> Result<Matrix> {
     if m.ncols() != 3 && m.ncols() != 4 {
-        return Err(Error::new("spconvert: argument must be sparse or real matrix with 3 or 4 columns"));
+        return Err(Error::new(
+            "spconvert: argument must be sparse or real matrix with 3 or 4 columns",
+        ));
     }
     if m.ncols() == 4 && m.column(3).iter().any(|&x| x != 0.0) {
         return Err(Error::new("spconvert: complex values are not supported"));
@@ -619,7 +715,12 @@ fn ata_graph(a: &Matrix) -> Vec<BTreeSet<usize>> {
     let n = a.ncols();
     let mut g = vec![BTreeSet::new(); n];
     for r in a.rows() {
-        let nz: Vec<usize> = r.iter().enumerate().filter(|(_, v)| **v != 0.0).map(|(j, _)| j).collect();
+        let nz: Vec<usize> = r
+            .iter()
+            .enumerate()
+            .filter(|(_, v)| **v != 0.0)
+            .map(|(j, _)| j)
+            .collect();
         for &p in &nz {
             for &q in &nz {
                 if p != q {
@@ -661,10 +762,14 @@ fn etree_from(n: usize, upper: impl Fn(usize) -> Vec<usize>) -> Vec<Option<usize
 pub fn etree(a: &Matrix, column: bool) -> Result<Vec<Option<usize>>> {
     if column {
         let g = ata_graph(a);
-        Ok(etree_from(a.ncols(), |j| g[j].range(..j).copied().collect()))
+        Ok(etree_from(a.ncols(), |j| {
+            g[j].range(..j).copied().collect()
+        }))
     } else {
         let n = square("etree", a)?;
-        Ok(etree_from(n, |j| (0..j).filter(|&i| a[[i, j]] != 0.0).collect()))
+        Ok(etree_from(n, |j| {
+            (0..j).filter(|&i| a[[i, j]] != 0.0).collect()
+        }))
     }
 }
 
@@ -697,7 +802,11 @@ pub fn postorder(parent: &[Option<usize>]) -> Vec<usize> {
 
 /// Column permutation ordering columns by increasing nonzero count (stable), `colperm`.
 pub fn colperm(a: &Matrix) -> Vec<usize> {
-    let counts: Vec<usize> = a.columns().into_iter().map(|c| c.iter().filter(|&&x| x != 0.0).count()).collect();
+    let counts: Vec<usize> = a
+        .columns()
+        .into_iter()
+        .map(|c| c.iter().filter(|&&x| x != 0.0).count())
+        .collect();
     let mut p: Vec<usize> = (0..a.ncols()).collect();
     p.sort_by_key(|&j| counts[j]);
     p
@@ -736,11 +845,19 @@ pub fn symrcm(a: &Matrix) -> Result<Vec<usize>> {
     let mut order = Vec::with_capacity(n);
     while order.len() < n {
         let allowed: Vec<bool> = visited.iter().map(|v| !v).collect();
-        let mut start = (0..n).filter(|&v| !visited[v]).min_by_key(|&v| (deg[v], v)).unwrap();
+        let mut start = (0..n)
+            .filter(|&v| !visited[v])
+            .min_by_key(|&v| (deg[v], v))
+            .unwrap();
         let mut ecc = bfs_levels(&g, start, &allowed).len();
         loop {
             let levels = bfs_levels(&g, start, &allowed);
-            let cand = *levels.last().unwrap().iter().min_by_key(|&&v| (deg[v], v)).unwrap();
+            let cand = *levels
+                .last()
+                .unwrap()
+                .iter()
+                .min_by_key(|&&v| (deg[v], v))
+                .unwrap();
             let e = bfs_levels(&g, cand, &allowed).len();
             if e > ecc {
                 ecc = e;
@@ -779,7 +896,11 @@ fn min_degree(mut g: Vec<BTreeSet<usize>>, cmember: Option<&[f64]>) -> Vec<usize
         };
         let v = (0..n)
             .filter(|&v| !done[v])
-            .min_by(|&a, &b| key(a, &g).partial_cmp(&key(b, &g)).unwrap_or(std::cmp::Ordering::Equal))
+            .min_by(|&a, &b| {
+                key(a, &g)
+                    .partial_cmp(&key(b, &g))
+                    .unwrap_or(std::cmp::Ordering::Equal)
+            })
             .unwrap();
         done[v] = true;
         order.push(v);
@@ -815,7 +936,9 @@ pub fn colamd(a: &Matrix, cmember: Option<&[f64]>) -> Result<Vec<usize>> {
 /// augmenting paths). Entry `j` is the 0-based row matched to column `j`, if any.
 pub fn max_matching(a: &Matrix) -> Vec<Option<usize>> {
     let (m, n) = a.dim();
-    let cols: Vec<Vec<usize>> = (0..n).map(|j| (0..m).filter(|&i| a[[i, j]] != 0.0).collect()).collect();
+    let cols: Vec<Vec<usize>> = (0..n)
+        .map(|j| (0..m).filter(|&i| a[[i, j]] != 0.0).collect())
+        .collect();
     let mut row_of_col: Vec<Option<usize>> = vec![None; n];
     let mut col_of_row: Vec<Option<usize>> = vec![None; m];
     fn augment(
@@ -910,7 +1033,9 @@ pub fn symbfact(s: &Matrix, typ: &str) -> Result<SymbolicFactor> {
         depth[v] = parent[v].map_or(1, |p| depth[p] + 1);
     }
     Ok(SymbolicFactor {
-        count: (0..n).map(|k| r.row(k).iter().filter(|&&x| x != 0.0).count()).collect(),
+        count: (0..n)
+            .map(|k| r.row(k).iter().filter(|&&x| x != 0.0).count())
+            .collect(),
         height: depth.iter().copied().max().unwrap_or(0),
         post: postorder(&parent),
         parent,
@@ -925,7 +1050,13 @@ pub fn spaugment(a: &Matrix, c: Option<f64>) -> Matrix {
     let (m, n) = a.dim();
     let c = c.unwrap_or_else(|| a.iter().fold(0.0f64, |acc, x| acc.max(x.abs())) / 1000.0);
     Matrix::from_shape_fn((m + n, m + n), |(i, j)| match (i < m, j < m) {
-        (true, true) => if i == j { c } else { 0.0 },
+        (true, true) => {
+            if i == j {
+                c
+            } else {
+                0.0
+            }
+        }
         (true, false) => a[[i, j - m]],
         (false, true) => a[[j, i - m]],
         (false, false) => 0.0,
@@ -955,7 +1086,9 @@ fn norm1(a: &Matrix) -> (f64, usize) {
 /// until successive estimates agree to relative tolerance `tol`. Returns the estimate and the
 /// number of iterations.
 pub fn normest(a: &Matrix, tol: f64) -> (f64, usize) {
-    let mut x = col((0..a.ncols()).map(|j| a.column(j).iter().map(|v| v.abs()).sum()).collect());
+    let mut x = col((0..a.ncols())
+        .map(|j| a.column(j).iter().map(|v| v.abs()).sum())
+        .collect());
     let mut e = nrm(&x);
     if e == 0.0 {
         return (0.0, 0);
@@ -1037,7 +1170,11 @@ pub fn eigs(a: &Matrix, k: usize, sigma: &str) -> Result<(Matrix, Matrix)> {
         "la" | "lr" => Target::LargestAlg,
         "sa" | "sr" => Target::SmallestAlg,
         "be" => Target::BothEnds,
-        _ => return Err(Error::new(format!("eigs: unrecognized SIGMA value \"{sigma}\""))),
+        _ => {
+            return Err(Error::new(format!(
+                "eigs: unrecognized SIGMA value \"{sigma}\""
+            )));
+        }
     };
     eigs_impl(a, k, t)
 }
@@ -1086,11 +1223,15 @@ fn eigs_impl(a: &Matrix, k: usize, t: Target) -> Result<(Matrix, Matrix)> {
         dd[[c, c]] = vals[i].0;
         // Rotate the eigenvector so its dominant component is real, then drop the imaginary part.
         let p = (0..n).max_by(|&p, &q| {
-            vecs.re[[p, i]].hypot(vecs.im[[p, i]]).total_cmp(&vecs.re[[q, i]].hypot(vecs.im[[q, i]]))
+            vecs.re[[p, i]]
+                .hypot(vecs.im[[p, i]])
+                .total_cmp(&vecs.re[[q, i]].hypot(vecs.im[[q, i]]))
         });
         let (pr, pi) = p.map_or((1.0, 0.0), |p| (vecs.re[[p, i]], vecs.im[[p, i]]));
         let ph = pr.hypot(pi).max(f64::MIN_POSITIVE);
-        let mut x = col((0..n).map(|r| (vecs.re[[r, i]] * pr + vecs.im[[r, i]] * pi) / ph).collect());
+        let mut x = col((0..n)
+            .map(|r| (vecs.re[[r, i]] * pr + vecs.im[[r, i]] * pi) / ph)
+            .collect());
         if symmetric {
             for prev in 0..c {
                 if (dd[[prev, prev]] - vals[i].0).abs() <= 1e-10 * scale {
@@ -1117,16 +1258,28 @@ pub fn svds(a: &Matrix, k: usize, sigma: Option<f64>) -> Result<(Matrix, Matrix,
     let r = m.min(n);
     let k = k.min(r);
     if r == 0 {
-        return Ok((Matrix::zeros((m, 0)), Matrix::zeros((0, 0)), Matrix::zeros((n, 0))));
+        return Ok((
+            Matrix::zeros((m, 0)),
+            Matrix::zeros((0, 0)),
+            Matrix::zeros((n, 0)),
+        ));
     }
     let (u, s, v) = decomp::svd(&CMatrix::from_real(a.clone()), true)?;
     let mut idx: Vec<usize> = (0..r).collect();
     if let Some(sg) = sigma {
-        idx.sort_by(|&p, &q| (s.re[[p, p]] - sg).abs().total_cmp(&(s.re[[q, q]] - sg).abs()).then(q.cmp(&p)));
+        idx.sort_by(|&p, &q| {
+            (s.re[[p, p]] - sg)
+                .abs()
+                .total_cmp(&(s.re[[q, q]] - sg).abs())
+                .then(q.cmp(&p))
+        });
     }
     idx.truncate(k);
     let pick = |x: &Matrix| Matrix::from_shape_fn((x.nrows(), k), |(i, c)| x[[i, idx[c]]]);
-    let sd = Matrix::from_shape_fn((k, k), |(i, j)| if i == j { s.re[[idx[i], idx[i]]] } else { 0.0 });
+    let sd = Matrix::from_shape_fn(
+        (k, k),
+        |(i, j)| if i == j { s.re[[idx[i], idx[i]]] } else { 0.0 },
+    );
     Ok((pick(&u.re), sd, pick(&v.re)))
 }
 
@@ -1194,7 +1347,15 @@ pub fn ilu(a: &Matrix) -> Result<(Matrix, Matrix)> {
     if (0..n).any(|i| w[[i, i]] == 0.0) {
         return Err(Error::new("ilu: encountered a pivot equal to 0"));
     }
-    let l = Matrix::from_shape_fn((n, n), |(i, j)| if i == j { 1.0 } else if i > j { w[[i, j]] } else { 0.0 });
+    let l = Matrix::from_shape_fn((n, n), |(i, j)| {
+        if i == j {
+            1.0
+        } else if i > j {
+            w[[i, j]]
+        } else {
+            0.0
+        }
+    });
     let u = Matrix::from_shape_fn((n, n), |(i, j)| if i <= j { w[[i, j]] } else { 0.0 });
     Ok((l, u))
 }
@@ -1221,12 +1382,21 @@ pub struct IterSolution {
 
 impl IterSolution {
     fn zero(n: usize) -> Self {
-        IterSolution { x: Matrix::zeros((n, 1)), flag: 0, relres: 0.0, iter: vec![0.0], resvec: vec![0.0] }
+        IterSolution {
+            x: Matrix::zeros((n, 1)),
+            flag: 0,
+            relres: 0.0,
+            iter: vec![0.0],
+            resvec: vec![0.0],
+        }
     }
 }
 
 fn start(x0: Option<&Matrix>, n: usize) -> Matrix {
-    x0.map_or_else(|| Matrix::zeros((n, 1)), |x| col(x.iter().copied().collect()))
+    x0.map_or_else(
+        || Matrix::zeros((n, 1)),
+        |x| col(x.iter().copied().collect()),
+    )
 }
 
 fn finish<A: FnMut(&Matrix) -> Result<Matrix>>(
@@ -1238,7 +1408,13 @@ fn finish<A: FnMut(&Matrix) -> Result<Matrix>>(
     resvec: Vec<f64>,
 ) -> Result<IterSolution> {
     let relres = nrm(&(b - &a(&x)?)) / nrm(b);
-    Ok(IterSolution { x, flag, relres, iter: vec![iter], resvec })
+    Ok(IterSolution {
+        x,
+        flag,
+        relres,
+        iter: vec![iter],
+        resvec,
+    })
 }
 
 /// Preconditioned conjugate gradient method (`pcg`) for symmetric positive definite `A` and
@@ -1246,7 +1422,14 @@ fn finish<A: FnMut(&Matrix) -> Result<Matrix>>(
 /// subspace `x0 + span{z0, (M^-1 A) z0, ...}`, using `M`-conjugate search directions
 /// `p_k = z_k + beta_k p_{k-1}` with `z = M\r`. `a` computes `A*x`, `m` computes `M\x`.
 /// Stops when `norm(r)/norm(b) <= tol` or after `maxit` iterations.
-pub fn pcg_op<A, M>(mut a: A, mut m: M, b: &Matrix, x0: Option<&Matrix>, tol: f64, maxit: usize) -> Result<IterSolution>
+pub fn pcg_op<A, M>(
+    mut a: A,
+    mut m: M,
+    b: &Matrix,
+    x0: Option<&Matrix>,
+    tol: f64,
+    maxit: usize,
+) -> Result<IterSolution>
 where
     A: FnMut(&Matrix) -> Result<Matrix>,
     M: FnMut(&Matrix) -> Result<Matrix>,
@@ -1275,7 +1458,11 @@ where
                 flag = 2;
                 break;
             }
-            p = if it == 1 { z } else { &z + &(&p * (rho / rho_old)) };
+            p = if it == 1 {
+                z
+            } else {
+                &z + &(&p * (rho / rho_old))
+            };
             let q = a(&p)?;
             let pq = dot(&p, &q);
             if pq.is_nan() || pq <= 0.0 {
@@ -1306,7 +1493,14 @@ where
 /// minimizes the residual 2-norm `norm(b - A x)` over the preconditioned Krylov subspace using
 /// `A`-orthogonal residual directions (`alpha = (z, A z) / (A p, M\A p)`). `a` computes `A*x`,
 /// `m` computes `M\x`.
-pub fn pcr_op<A, M>(mut a: A, mut m: M, b: &Matrix, x0: Option<&Matrix>, tol: f64, maxit: usize) -> Result<IterSolution>
+pub fn pcr_op<A, M>(
+    mut a: A,
+    mut m: M,
+    b: &Matrix,
+    x0: Option<&Matrix>,
+    tol: f64,
+    maxit: usize,
+) -> Result<IterSolution>
 where
     A: FnMut(&Matrix) -> Result<Matrix>,
     M: FnMut(&Matrix) -> Result<Matrix>,
@@ -1398,7 +1592,13 @@ where
         return Ok(z);
     }
     let mut x = start(x0, n);
-    let fail = |x: Matrix| IterSolution { x, flag: 2, relres: f64::NAN, iter: vec![0.0, 0.0], resvec: vec![] };
+    let fail = |x: Matrix| IterSolution {
+        x,
+        flag: 2,
+        relres: f64::NAN,
+        iter: vec![0.0, 0.0],
+        resvec: vec![],
+    };
     let Ok(mb) = m(b) else { return Ok(fail(x)) };
     let nbp = nrm(&mb);
     let restart = restart.clamp(1, n.max(1));
@@ -1441,7 +1641,11 @@ where
                 h[i][j] = t;
             }
             let d = h[j][j].hypot(h[j + 1][j]);
-            (cs[j], sn[j]) = if d == 0.0 { (1.0, 0.0) } else { (h[j][j] / d, h[j + 1][j] / d) };
+            (cs[j], sn[j]) = if d == 0.0 {
+                (1.0, 0.0)
+            } else {
+                (h[j][j] / d, h[j + 1][j] / d)
+            };
             h[j][j] = d;
             h[j + 1][j] = 0.0;
             g[j + 1] = -sn[j] * g[j];
@@ -1462,7 +1666,11 @@ where
         let mut y = vec![0.0; used];
         for i in (0..used).rev() {
             let s: f64 = (i + 1..used).map(|k| h[i][k] * y[k]).sum();
-            y[i] = if h[i][i] == 0.0 { 0.0 } else { (g[i] - s) / h[i][i] };
+            y[i] = if h[i][i] == 0.0 {
+                0.0
+            } else {
+                (g[i] - s) / h[i][i]
+            };
         }
         let mut dx = Matrix::zeros((n, 1));
         for (yi, vi) in y.iter().zip(&v) {
@@ -1482,13 +1690,26 @@ where
         Ok(r) => nrm(&r) / nbp,
         Err(_) => f64::NAN,
     };
-    Ok(IterSolution { x, flag, relres, iter: vec![outer_done as f64, inner_done as f64], resvec })
+    Ok(IterSolution {
+        x,
+        flag,
+        relres,
+        iter: vec![outer_done as f64, inner_done as f64],
+        resvec,
+    })
 }
 
 /// Biconjugate gradient method (`bicg`) for general square `A`. Builds bi-orthogonal residual
 /// sequences for `A` and `A'` (two coupled Lanczos recurrences), so it needs transposed products:
 /// `a(x, false) = A*x`, `a(x, true) = A'*x`, `m(x, false) = M\x`, `m(x, true) = M'\x`.
-pub fn bicg_op<A, M>(mut a: A, mut m: M, b: &Matrix, x0: Option<&Matrix>, tol: f64, maxit: usize) -> Result<IterSolution>
+pub fn bicg_op<A, M>(
+    mut a: A,
+    mut m: M,
+    b: &Matrix,
+    x0: Option<&Matrix>,
+    tol: f64,
+    maxit: usize,
+) -> Result<IterSolution>
 where
     A: FnMut(&Matrix, bool) -> Result<Matrix>,
     M: FnMut(&Matrix, bool) -> Result<Matrix>,
@@ -1558,7 +1779,14 @@ where
 /// Each iteration takes a BiCG step (half step, `iter` ends in `.5` when it converges there)
 /// followed by a one-dimensional residual minimization `omega = (t, s)/(t, t)` that smooths
 /// BiCG's erratic convergence without needing `A'`. `a` computes `A*x`, `m` computes `M\x`.
-pub fn bicgstab_op<A, M>(mut a: A, mut m: M, b: &Matrix, x0: Option<&Matrix>, tol: f64, maxit: usize) -> Result<IterSolution>
+pub fn bicgstab_op<A, M>(
+    mut a: A,
+    mut m: M,
+    b: &Matrix,
+    x0: Option<&Matrix>,
+    tol: f64,
+    maxit: usize,
+) -> Result<IterSolution>
 where
     A: FnMut(&Matrix) -> Result<Matrix>,
     M: FnMut(&Matrix) -> Result<Matrix>,
@@ -1584,7 +1812,11 @@ where
                 flag = 4;
                 break;
             }
-            p = if it == 1 { r.clone() } else { &r + &((&p - &(&v * omega)) * ((rho / rho_old) * (alpha / omega))) };
+            p = if it == 1 {
+                r.clone()
+            } else {
+                &r + &((&p - &(&v * omega)) * ((rho / rho_old) * (alpha / omega)))
+            };
             let Ok(ph) = m(&p) else {
                 flag = 2;
                 break;
@@ -1642,7 +1874,14 @@ where
 /// Conjugate gradient squared method (`cgs`) with right preconditioning: applies the square of
 /// the BiCG residual polynomial, `r_k = phi_k(A)^2 r_0`, avoiding products with `A'` at the cost
 /// of potentially amplified oscillations. `a` computes `A*x`, `m` computes `M\x`.
-pub fn cgs_op<A, M>(mut a: A, mut m: M, b: &Matrix, x0: Option<&Matrix>, tol: f64, maxit: usize) -> Result<IterSolution>
+pub fn cgs_op<A, M>(
+    mut a: A,
+    mut m: M,
+    b: &Matrix,
+    x0: Option<&Matrix>,
+    tol: f64,
+    maxit: usize,
+) -> Result<IterSolution>
 where
     A: FnMut(&Matrix) -> Result<Matrix>,
     M: FnMut(&Matrix) -> Result<Matrix>,
@@ -1846,7 +2085,14 @@ where
 /// preconditioning. Runs the CGS recurrences but advances the iterate in half steps chosen to
 /// quasi-minimize the residual, combining CGS's transpose-free cost with QMR-like smoothness;
 /// `iter` may end in `.5`. `a` computes `A*x`, `m` computes `M\x`.
-pub fn tfqmr_op<A, M>(mut a: A, mut m: M, b: &Matrix, x0: Option<&Matrix>, tol: f64, maxit: usize) -> Result<IterSolution>
+pub fn tfqmr_op<A, M>(
+    mut a: A,
+    mut m: M,
+    b: &Matrix,
+    x0: Option<&Matrix>,
+    tol: f64,
+    maxit: usize,
+) -> Result<IterSolution>
 where
     A: FnMut(&Matrix) -> Result<Matrix>,
     M: FnMut(&Matrix) -> Result<Matrix>,
@@ -1891,7 +2137,11 @@ where
             };
             let ay2 = a(&my2)?;
             for half in 0..2 {
-                let (my, ay) = if half == 0 { (&my1, &ay1) } else { (&my2, &ay2) };
+                let (my, ay) = if half == 0 {
+                    (&my1, &ay1)
+                } else {
+                    (&my2, &ay2)
+                };
                 w.scaled_add(-alpha, ay);
                 d = my + &(&d * (theta * theta * eta / alpha));
                 theta = nrm(&w) / tau;
@@ -1942,7 +2192,12 @@ impl LuFactor {
         let mut lu = a.clone();
         let mut perm: Vec<usize> = (0..n).collect();
         for k in 0..n {
-            let p = (k..n).max_by(|&i, &j| lu[[i, k]].abs().total_cmp(&lu[[j, k]].abs()))?;
+            let p = (k..n).max_by(|&i, &j| {
+                lu[[i, k]]
+                    .abs()
+                    .total_cmp(&lu[[j, k]].abs())
+                    .then_with(|| j.cmp(&i))
+            })?;
             if lu[[p, k]] == 0.0 || !lu[[p, k]].is_finite() {
                 return None;
             }
@@ -1985,7 +2240,8 @@ impl LuFactor {
                 }
             } else {
                 for i in 0..n {
-                    y[i] = (b[[i, c]] - (0..i).map(|j| lu[[j, i]] * y[j]).sum::<f64>()) / lu[[i, i]];
+                    y[i] =
+                        (b[[i, c]] - (0..i).map(|j| lu[[j, i]] * y[j]).sum::<f64>()) / lu[[i, i]];
                 }
                 for i in (0..n).rev() {
                     y[i] -= (i + 1..n).map(|j| lu[[j, i]] * y[j]).sum::<f64>();
@@ -2008,9 +2264,13 @@ enum Factor {
 
 impl Factor {
     fn from(m: Option<&Matrix>, n: usize, name: &str) -> Result<Self> {
-        let Some(m) = m else { return Ok(Factor::Identity) };
+        let Some(m) = m else {
+            return Ok(Factor::Identity);
+        };
         if m.dim() != (n, n) {
-            return Err(Error::new(format!("{name}: preconditioner M must be an {n}x{n} matrix")));
+            return Err(Error::new(format!(
+                "{name}: preconditioner M must be an {n}x{n} matrix"
+            )));
         }
         Ok(LuFactor::new(m).map_or(Factor::Singular, Factor::Lu))
     }
@@ -2038,13 +2298,32 @@ fn run_solver(name: &str, args: &[Matrix], nargout: usize) -> Result<IterSolutio
         return Err(Error::new(format!("{name}: A must be a square matrix")));
     }
     if b.ncols() != 1 || b.nrows() != n {
-        return Err(Error::new(format!("{name}: B must be a column vector of length {n}")));
+        return Err(Error::new(format!(
+            "{name}: B must be a column vector of length {n}"
+        )));
     }
-    let tol = opt(args, 2 + off).map(|t| num(name, t)).transpose()?.unwrap_or(1e-6);
-    let restart = if name == "gmres" { opt(args, 2).map(|r| uint(name, r)).transpose()?.unwrap_or(n) } else { n };
+    let tol = opt(args, 2 + off)
+        .map(|t| num(name, t))
+        .transpose()?
+        .unwrap_or(1e-6);
+    let restart = if name == "gmres" {
+        opt(args, 2)
+            .map(|r| uint(name, r))
+            .transpose()?
+            .unwrap_or(n)
+    } else {
+        n
+    };
     let restart = restart.clamp(1, n.max(1));
-    let default_maxit = if name == "gmres" { (n / restart).clamp(1, 10) } else { n.min(20) };
-    let maxit = opt(args, 3 + off).map(|m| uint(name, m)).transpose()?.unwrap_or(default_maxit);
+    let default_maxit = if name == "gmres" {
+        (n / restart).clamp(1, 10)
+    } else {
+        n.min(20)
+    };
+    let maxit = opt(args, 3 + off)
+        .map(|m| uint(name, m))
+        .transpose()?
+        .unwrap_or(default_maxit);
     let (m1, m2, x0) = if name == "pcr" {
         (opt(args, 4), None, opt(args, 5))
     } else {
@@ -2052,7 +2331,9 @@ fn run_solver(name: &str, args: &[Matrix], nargout: usize) -> Result<IterSolutio
     };
     if let Some(x0) = x0 {
         if x0.len() != n {
-            return Err(Error::new(format!("{name}: X0 must be a vector of length {n}")));
+            return Err(Error::new(format!(
+                "{name}: X0 must be a vector of length {n}"
+            )));
         }
     }
     let f1 = Factor::from(m1, n, name)?;
@@ -2061,7 +2342,11 @@ fn run_solver(name: &str, args: &[Matrix], nargout: usize) -> Result<IterSolutio
     let at = |x: &Matrix, t: bool| Ok(if t { a.t().dot(x) } else { a.dot(x) });
     let mv = |x: &Matrix| f2.solve(&f1.solve(x, false)?, false);
     let mt = |x: &Matrix, t: bool| {
-        if t { f1.solve(&f2.solve(x, true)?, true) } else { f2.solve(&f1.solve(x, false)?, false) }
+        if t {
+            f1.solve(&f2.solve(x, true)?, true)
+        } else {
+            f2.solve(&f1.solve(x, false)?, false)
+        }
     };
     match name {
         "pcg" => pcg_op(av, mv, b, x0, tol, maxit),
@@ -2070,7 +2355,15 @@ fn run_solver(name: &str, args: &[Matrix], nargout: usize) -> Result<IterSolutio
         "bicg" => bicg_op(at, mt, b, x0, tol, maxit),
         "bicgstab" => bicgstab_op(av, mv, b, x0, tol, maxit),
         "cgs" => cgs_op(av, mv, b, x0, tol, maxit),
-        "qmr" => qmr_op(at, |x: &Matrix, t| f1.solve(x, t), |x: &Matrix, t| f2.solve(x, t), b, x0, tol, maxit),
+        "qmr" => qmr_op(
+            at,
+            |x: &Matrix, t| f1.solve(x, t),
+            |x: &Matrix, t| f2.solve(x, t),
+            b,
+            x0,
+            tol,
+            maxit,
+        ),
         _ => tfqmr_op(av, mv, b, x0, tol, maxit),
     }
 }
@@ -2107,8 +2400,16 @@ mod tests {
         let i = row(vec![1.0, 2.0, 1.0]);
         let j = row(vec![1.0, 2.0, 1.0]);
         let v = row(vec![3.0, 4.0, 5.0]);
-        assert_eq!(call("sparse", &[i.clone(), j.clone(), v.clone()], 1)[0], array![[8.0, 0.0], [0.0, 4.0]]);
-        let s = call("sparse", &[i.clone(), j.clone(), v.clone(), scalar(3.0), scalar(3.0)], 1)[0].clone();
+        assert_eq!(
+            call("sparse", &[i.clone(), j.clone(), v.clone()], 1)[0],
+            array![[8.0, 0.0], [0.0, 4.0]]
+        );
+        let s = call(
+            "sparse",
+            &[i.clone(), j.clone(), v.clone(), scalar(3.0), scalar(3.0)],
+            1,
+        )[0]
+        .clone();
         assert_eq!(s.dim(), (3, 3));
         assert_eq!(s[[0, 0]], 8.0);
         let u = sparse(&i, &j, &v, Some((2, 2)), true).unwrap();
@@ -2127,9 +2428,15 @@ mod tests {
         let a = call("spdiags", &[b, d, scalar(3.0), scalar(3.0)], 1)[0].clone();
         assert_eq!(a, array![[2.0, 6.0, 0.0], [1.0, 5.0, 9.0], [0.0, 4.0, 8.0]]);
         let out = call("spdiags", &[a.clone()], 2);
-        assert_eq!(out[0], array![[1.0, 2.0, 0.0], [4.0, 5.0, 6.0], [0.0, 8.0, 9.0]]);
+        assert_eq!(
+            out[0],
+            array![[1.0, 2.0, 0.0], [4.0, 5.0, 6.0], [0.0, 8.0, 9.0]]
+        );
         assert_eq!(out[1], col(vec![-1.0, 0.0, 1.0]));
-        assert_eq!(call("spdiags", &[a.clone(), scalar(1.0)], 1)[0], col(vec![0.0, 6.0, 9.0]));
+        assert_eq!(
+            call("spdiags", &[a.clone(), scalar(1.0)], 1)[0],
+            col(vec![0.0, 6.0, 9.0])
+        );
         let r = call("spdiags", &[col(vec![7.0, 7.0, 7.0]), scalar(0.0), a], 1)[0].clone();
         assert_eq!(r, array![[7.0, 6.0, 0.0], [1.0, 7.0, 9.0], [0.0, 4.0, 7.0]]);
         // Wide matrices are row aligned.
@@ -2142,16 +2449,35 @@ mod tests {
     fn pcg_and_pcr_on_spd() {
         let a = tridiag(10, -1.0, 2.0, -1.0);
         let b = Matrix::ones((10, 1));
-        let out = call("pcg", &[a.clone(), b.clone(), scalar(1e-10), scalar(20.0)], 5);
+        let out = call(
+            "pcg",
+            &[a.clone(), b.clone(), scalar(1e-10), scalar(20.0)],
+            5,
+        );
         assert_eq!(out[1], scalar(0.0));
         assert!(close(&a.dot(&out[0]), &b, 1e-8));
         assert_eq!(out[4][[0, 0]], nrm(&b));
         // With the exact IC(0) factor as preconditioner, pcg converges in one step.
         let l = ichol(&a).unwrap();
-        let out = call("pcg", &[a.clone(), b.clone(), scalar(1e-10), scalar(20.0), l.clone(), l.t().to_owned()], 4);
+        let out = call(
+            "pcg",
+            &[
+                a.clone(),
+                b.clone(),
+                scalar(1e-10),
+                scalar(20.0),
+                l.clone(),
+                l.t().to_owned(),
+            ],
+            4,
+        );
         assert_eq!(out[1], scalar(0.0));
         assert_eq!(out[3], row(vec![1.0]));
-        let out = call("pcr", &[a.clone(), b.clone(), scalar(1e-10), scalar(20.0)], 2);
+        let out = call(
+            "pcr",
+            &[a.clone(), b.clone(), scalar(1e-10), scalar(20.0)],
+            2,
+        );
         assert_eq!(out[1], scalar(0.0));
         assert!(close(&a.dot(&out[0]), &b, 1e-8));
         // Not converged within too few iterations.
@@ -2163,7 +2489,8 @@ mod tests {
     #[test]
     fn nonsymmetric_solvers_converge() {
         let n = 12;
-        let a = tridiag(n, -1.0, 4.0, -2.0) + Matrix::from_shape_fn((n, n), |(i, j)| if j == i + 2 { 0.5 } else { 0.0 });
+        let a = tridiag(n, -1.0, 4.0, -2.0)
+            + Matrix::from_shape_fn((n, n), |(i, j)| if j == i + 2 { 0.5 } else { 0.0 });
         let b = col((0..n).map(|i| (i as f64 + 1.0).sin()).collect());
         let tol = scalar(1e-10);
         let maxit = scalar(100.0);
@@ -2173,7 +2500,11 @@ mod tests {
             assert_eq!(out[1], scalar(0.0), "{name}");
             assert!(close(&a.dot(&out[0]), &b, 1e-8), "{name}");
             let (l, u) = ilu(&a).unwrap();
-            let out = call(name, &[a.clone(), b.clone(), tol.clone(), maxit.clone(), l, u], 4);
+            let out = call(
+                name,
+                &[a.clone(), b.clone(), tol.clone(), maxit.clone(), l, u],
+                4,
+            );
             assert_eq!(out[1], scalar(0.0), "{name} preconditioned");
             assert!(close(&a.dot(&out[0]), &b, 1e-8), "{name} preconditioned");
         }
@@ -2181,7 +2512,11 @@ mod tests {
         assert_eq!(out[1], scalar(0.0));
         assert!(close(&a.dot(&out[0]), &b, 1e-8));
         assert_eq!(out[3].dim(), (1, 2));
-        let out = call("gmres", &[a.clone(), b.clone(), scalar(3.0), tol, scalar(50.0)], 4);
+        let out = call(
+            "gmres",
+            &[a.clone(), b.clone(), scalar(3.0), tol, scalar(50.0)],
+            4,
+        );
         assert_eq!(out[1], scalar(0.0));
         assert!(close(&a.dot(&out[0]), &b, 1e-8));
         assert!(out[3][[0, 0]] > 1.0 && out[3][[0, 1]] <= 3.0);
@@ -2216,15 +2551,28 @@ mod tests {
             v.sort_by(f64::total_cmp);
             assert_eq!(v, vec![1.0, 2.0, 3.0, 4.0, 5.0], "{name}");
         }
-        assert_eq!(call("sprank", &[array![[1.0, 0.0], [1.0, 0.0]]], 1)[0], scalar(1.0));
+        assert_eq!(
+            call("sprank", &[array![[1.0, 0.0], [1.0, 0.0]]], 1)[0],
+            scalar(1.0)
+        );
         assert_eq!(call("sprank", &[Matrix::eye(4)], 1)[0], scalar(4.0));
-        assert_eq!(call("dmperm", &[array![[0.0, 1.0], [1.0, 1.0]]], 1)[0], row(vec![2.0, 1.0]));
+        assert_eq!(
+            call("dmperm", &[array![[0.0, 1.0], [1.0, 1.0]]], 1)[0],
+            row(vec![2.0, 1.0])
+        );
         let t = tridiag(4, 1.0, 2.0, 1.0);
-        assert_eq!(call("etree", &[t.clone()], 1)[0], row(vec![2.0, 3.0, 4.0, 0.0]));
+        assert_eq!(
+            call("etree", &[t.clone()], 1)[0],
+            row(vec![2.0, 3.0, 4.0, 0.0])
+        );
         assert_eq!(call("symbfact", &[t], 1)[0], col(vec![2.0, 2.0, 2.0, 1.0]));
         // An arrow matrix with the hub first fills completely; minimum degree delays the hub
         // until only one leaf remains, avoiding all fill.
-        let arrow = Matrix::from_shape_fn((5, 5), |(i, j)| if i == j || i == 0 || j == 0 { 1.0 } else { 0.0 });
+        let arrow =
+            Matrix::from_shape_fn(
+                (5, 5),
+                |(i, j)| if i == j || i == 0 || j == 0 { 1.0 } else { 0.0 },
+            );
         let p = symamd(&arrow, None).unwrap();
         assert!(p.iter().position(|&v| v == 0).unwrap() >= 3);
     }
@@ -2232,25 +2580,47 @@ mod tests {
     #[test]
     fn spectral_estimates() {
         let a = Matrix::from_diag(&ndarray::arr1(&[1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0]));
-        assert_eq!(call("eigs", &[a.clone(), scalar(2.0)], 1)[0], col(vec![7.0, 6.0]));
+        assert_eq!(
+            call("eigs", &[a.clone(), scalar(2.0)], 1)[0],
+            col(vec![7.0, 6.0])
+        );
         let sm = row("sm".chars().map(|c| c as u32 as f64).collect());
-        assert_eq!(call("eigs", &[a.clone(), scalar(2.0), sm], 1)[0], col(vec![1.0, 2.0]));
+        assert_eq!(
+            call("eigs", &[a.clone(), scalar(2.0), sm], 1)[0],
+            col(vec![1.0, 2.0])
+        );
         let out = call("eigs", &[a.clone(), scalar(1.0), scalar(3.2)], 2);
         assert_eq!(out[1], array![[3.0]]);
         assert!(close(&a.dot(&out[0]), &(&out[0] * 3.0), 1e-10));
-        let s = call("svds", &[array![[3.0, 0.0], [0.0, -5.0], [0.0, 0.0]], scalar(1.0)], 1)[0].clone();
+        let s = call(
+            "svds",
+            &[array![[3.0, 0.0], [0.0, -5.0], [0.0, 0.0]], scalar(1.0)],
+            1,
+        )[0]
+        .clone();
         assert!(close(&s, &array![[5.0]], 1e-10));
         let (e, _) = normest(&array![[1.0, 2.0], [3.0, 4.0]], 1e-10);
         assert!((e - 5.464985704219043).abs() < 1e-8);
         let (c, _) = condest(&array![[1.0, 2.0], [3.0, 4.0]]).unwrap();
         assert!((c - 21.0).abs() < 1e-10);
-        assert!(condest(&array![[1.0, 2.0], [2.0, 4.0]]).unwrap().0.is_infinite());
+        assert!(
+            condest(&array![[1.0, 2.0], [2.0, 4.0]])
+                .unwrap()
+                .0
+                .is_infinite()
+        );
     }
 
     #[test]
     fn creation_helpers_and_errors() {
-        assert_eq!(call("speye", &[scalar(2.0), scalar(3.0)], 1)[0], array![[1.0, 0.0, 0.0], [0.0, 1.0, 0.0]]);
-        assert_eq!(call("spones", &[array![[0.0, 5.0]]], 1)[0], array![[0.0, 1.0]]);
+        assert_eq!(
+            call("speye", &[scalar(2.0), scalar(3.0)], 1)[0],
+            array![[1.0, 0.0, 0.0], [0.0, 1.0, 0.0]]
+        );
+        assert_eq!(
+            call("spones", &[array![[0.0, 5.0]]], 1)[0],
+            array![[0.0, 1.0]]
+        );
         let r = sprand(10, 10, 0.3, false).unwrap();
         assert_eq!(nnz(&r), 30);
         let s = sprandsym(6, 0.5).unwrap();
@@ -2259,9 +2629,18 @@ mod tests {
         assert_eq!(out[0], row(vec![2.0, 0.0]));
         assert_eq!(out[1][[0, 0]], 2.0);
         assert_eq!(out[2][[0, 0]], 2.0);
-        assert_eq!(spaugment(&array![[2.0]], Some(1.0)), array![[1.0, 2.0], [2.0, 0.0]]);
-        assert_eq!(dispatch("speye", &[], 1).unwrap_err().0, "Invalid call to speye");
-        assert_eq!(dispatch("full", &[scalar(1.0)], 2).unwrap_err().0, "full: function called with too many outputs");
+        assert_eq!(
+            spaugment(&array![[2.0]], Some(1.0)),
+            array![[1.0, 2.0], [2.0, 0.0]]
+        );
+        assert_eq!(
+            dispatch("speye", &[], 1).unwrap_err().0,
+            "Invalid call to speye"
+        );
+        assert_eq!(
+            dispatch("full", &[scalar(1.0)], 2).unwrap_err().0,
+            "full: function called with too many outputs"
+        );
         assert!(dispatch("unknown_fn", &[], 1).unwrap().is_none());
     }
 }

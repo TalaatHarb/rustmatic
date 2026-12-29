@@ -2,33 +2,24 @@
 //!
 //! Every numeric value is a 2-D [`Matrix`] of `f64`; scalars are 1x1 matrices.
 
+pub mod array_more;
+pub mod array_utils;
+pub mod bessel;
 pub mod builtin;
+pub mod common_extra;
+pub mod comp_geometry;
 pub mod complex;
+pub mod complex_stats;
 pub mod coordinates;
 pub mod decomp;
 pub mod dense;
 pub mod dense_ops;
 pub mod descriptive_extra;
-pub mod array_utils;
-pub mod elementwise_more;
-pub mod matfun_extra;
-pub mod ode;
-pub mod optimize;
-pub mod quadrature;
-pub mod special_functions;
 pub mod distributions;
-pub mod stat_tests;
-pub mod poly_interp;
-pub mod bessel;
-pub mod comp_geometry;
-pub mod sparse_dense;
-pub mod programming;
-pub mod fileio;
-pub mod common_extra;
-pub mod roots_extra;
-pub mod string_funcs;
+pub mod elementwise_more;
 pub mod error;
 pub mod fft;
+pub mod fileio;
 pub mod filter_extra;
 pub mod format;
 pub mod geometry_extra;
@@ -36,24 +27,34 @@ pub mod grid_extra;
 pub mod index;
 pub mod interpolation_extra;
 pub mod linalg;
+pub mod linalg_more;
+pub mod matfun_extra;
 pub mod matrix_extra;
+pub mod numeric_more;
+pub mod ode;
 pub mod ops;
+pub mod optimize;
 pub mod padding_extra;
 pub mod plot;
+pub mod poly_interp;
 pub mod polynomial;
 pub mod polynomial_extra;
 pub mod polynomial_options;
+pub mod programming;
+pub mod quadrature;
 pub mod quantile_extra;
-pub mod reduce;
 pub mod rearrange_extra;
+pub mod reduce;
+pub mod roots_extra;
 pub mod set_extra;
 pub mod signal_extra;
-pub mod statistics_extra;
-pub mod trig_extra;
-pub mod linalg_more;
 pub mod signal_more;
-pub mod array_more;
-pub mod numeric_more;
+pub mod sparse_dense;
+pub mod special_functions;
+pub mod stat_tests;
+pub mod statistics_extra;
+pub mod string_funcs;
+pub mod trig_extra;
 
 pub use error::{Error, Result};
 pub use ndarray::{Array2, array};
@@ -115,7 +116,9 @@ pub fn linspace(a: f64, b: f64, n: usize) -> Matrix {
     match n {
         0 => Matrix::zeros((1, 0)),
         1 => scalar(b),
-        _ => row((0..n).map(|i| a + (b - a) * i as f64 / (n - 1) as f64).collect()),
+        _ => row((0..n)
+            .map(|i| a + (b - a) * i as f64 / (n - 1) as f64)
+            .collect()),
     }
 }
 

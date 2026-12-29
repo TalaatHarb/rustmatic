@@ -37,7 +37,9 @@ pub fn set_rand_state(state: u64) {
 /// Folds the value of a legacy `rand('seed'|'state'|'twister', v)` call into one seed; vectors
 /// such as `sum(100*clock)` variants combine every element.
 pub fn legacy_seed(v: &Matrix) -> f64 {
-    v.iter().fold(0.0f64, |acc, &x| (acc * 31.0 + x.abs().floor()) % 4_294_967_296.0)
+    v.iter().fold(0.0f64, |acc, &x| {
+        (acc * 31.0 + x.abs().floor()) % 4_294_967_296.0
+    })
 }
 
 /// True if `name` is a zero-argument constant such as `pi`.
@@ -57,7 +59,9 @@ pub fn constant(name: &str) -> Option<f64> {
 fn usize_arg(m: &Matrix, fname: &str) -> Result<usize> {
     let v = crate::as_scalar(m)?;
     if v < 0.0 || v.fract() != 0.0 {
-        return Err(Error::new(format!("{fname}: dimensions must be non-negative integers")));
+        return Err(Error::new(format!(
+            "{fname}: dimensions must be non-negative integers"
+        )));
     }
     Ok(v as usize)
 }
@@ -65,8 +69,14 @@ fn usize_arg(m: &Matrix, fname: &str) -> Result<usize> {
 fn dims(args: &[Matrix], fname: &str) -> Result<(usize, usize)> {
     match args {
         [] => Ok((1, 1)),
-        [n] if n.len() == 2 => Ok((usize_arg(&scalar(n[[0, 0]]), fname)?, usize_arg(&scalar(n[[0, 1]]), fname)?)),
-        [n] => { let n = usize_arg(n, fname)?; Ok((n, n)) }
+        [n] if n.len() == 2 => Ok((
+            usize_arg(&scalar(n[[0, 0]]), fname)?,
+            usize_arg(&scalar(n[[0, 1]]), fname)?,
+        )),
+        [n] => {
+            let n = usize_arg(n, fname)?;
+            Ok((n, n))
+        }
         [r, c, ..] => Ok((usize_arg(r, fname)?, usize_arg(c, fname)?)),
     }
 }
@@ -95,7 +105,11 @@ fn bool_m(b: bool) -> Matrix {
 }
 
 fn coordinate_inputs(name: &str, args: &[Matrix]) -> Result<Vec<Matrix>> {
-    let min = if matches!(name, "cart2sph" | "sph2cart") { 3 } else { 2 };
+    let min = if matches!(name, "cart2sph" | "sph2cart") {
+        3
+    } else {
+        2
+    };
     if args.len() == 1 {
         let packed = &args[0];
         if (packed.nrows() == 1 || packed.ncols() == 1) && (min..=3).contains(&packed.len()) {
@@ -106,7 +120,9 @@ fn coordinate_inputs(name: &str, args: &[Matrix]) -> Result<Vec<Matrix>> {
                 .map(|column| crate::col(packed.column(column).to_vec()))
                 .collect());
         }
-        return Err(Error::new(format!("{name}: invalid packed coordinate matrix")));
+        return Err(Error::new(format!(
+            "{name}: invalid packed coordinate matrix"
+        )));
     }
     if (min..=3).contains(&args.len()) {
         Ok(args.to_vec())
@@ -155,15 +171,21 @@ pub fn call(name: &str, args: &[Matrix], nargout: usize) -> Result<Option<Vec<Ma
     match name {
         "quantile" | "prctile" => {
             if !(1..=3).contains(&args.len()) || nargout > 1 {
-                return Err(Error::new(format!("Invalid call to {name}: only default method and one output are supported")));
+                return Err(Error::new(format!(
+                    "Invalid call to {name}: only default method and one output are supported"
+                )));
             }
             let default = Matrix::zeros((0, 0));
             let probabilities = args.get(1).unwrap_or(&default);
             let dim = args.get(2).map(|d| usize_arg(d, name)).transpose()?;
             let result = match (name, dim) {
-                ("quantile", Some(dim)) => crate::quantile_extra::quantile_dim(&args[0], probabilities, dim)?,
+                ("quantile", Some(dim)) => {
+                    crate::quantile_extra::quantile_dim(&args[0], probabilities, dim)?
+                }
                 ("quantile", None) => crate::quantile_extra::quantile(&args[0], probabilities)?,
-                ("prctile", Some(dim)) => crate::quantile_extra::prctile_dim(&args[0], probabilities, dim)?,
+                ("prctile", Some(dim)) => {
+                    crate::quantile_extra::prctile_dim(&args[0], probabilities, dim)?
+                }
                 _ => crate::quantile_extra::prctile(&args[0], probabilities)?,
             };
             one(result)
@@ -179,9 +201,14 @@ pub fn call(name: &str, args: &[Matrix], nargout: usize) -> Result<Option<Vec<Ma
                 (n, n)
             } else if args[1].len() == 2 && (args[1].nrows() == 1 || args[1].ncols() == 1) {
                 let values: Vec<_> = args[1].iter().copied().collect();
-                (usize_arg(&scalar(values[0]), name)?, usize_arg(&scalar(values[1]), name)?)
+                (
+                    usize_arg(&scalar(values[0]), name)?,
+                    usize_arg(&scalar(values[1]), name)?,
+                )
             } else {
-                return Err(Error::new("resize: dimensions must be a scalar or two-element vector"));
+                return Err(Error::new(
+                    "resize: dimensions must be a scalar or two-element vector",
+                ));
             };
             one(crate::padding_extra::resize(&args[0], rows, cols)?)
         }
@@ -190,7 +217,11 @@ pub fn call(name: &str, args: &[Matrix], nargout: usize) -> Result<Option<Vec<Ma
                 return Err(Error::new("Invalid call to shift"));
             }
             let amount = crate::as_scalar(&args[1])?;
-            if !amount.is_finite() || amount.fract() != 0.0 || amount < isize::MIN as f64 || amount >= -(isize::MIN as f64) {
+            if !amount.is_finite()
+                || amount.fract() != 0.0
+                || amount < isize::MIN as f64
+                || amount >= -(isize::MIN as f64)
+            {
                 return Err(Error::new("shift: amount must be a representable integer"));
             }
             let dim = args.get(2).map(|d| usize_arg(d, name)).transpose()?;
@@ -211,13 +242,20 @@ pub fn call(name: &str, args: &[Matrix], nargout: usize) -> Result<Option<Vec<Ma
         }
         "filter" => {
             if !matches!(args.len(), 3 | 4 | 5) || nargout > 1 {
-                return Err(Error::new("filter: only one output and zero initial state are supported"));
+                return Err(Error::new(
+                    "filter: only one output and zero initial state are supported",
+                ));
             }
             if args.len() >= 4 && !args[3].is_empty() {
                 return Err(Error::new("filter: initial state is not supported"));
             }
             let result = if args.len() == 5 {
-                crate::filter_extra::filter_dim(&args[0], &args[1], &args[2], usize_arg(&args[4], name)?)?
+                crate::filter_extra::filter_dim(
+                    &args[0],
+                    &args[1],
+                    &args[2],
+                    usize_arg(&args[4], name)?,
+                )?
             } else {
                 crate::filter_extra::filter(&args[0], &args[1], &args[2])?
             };
@@ -227,7 +265,11 @@ pub fn call(name: &str, args: &[Matrix], nargout: usize) -> Result<Option<Vec<Ma
             if !(1..=2).contains(&args.len()) || nargout > 1 {
                 return Err(Error::new("Invalid call to detrend"));
             }
-            let order = args.get(1).map(|d| usize_arg(d, name)).transpose()?.unwrap_or(1);
+            let order = args
+                .get(1)
+                .map(|d| usize_arg(d, name))
+                .transpose()?
+                .unwrap_or(1);
             one(crate::filter_extra::detrend_order(&args[0], order)?)
         }
         "sortrows" => {
@@ -235,13 +277,21 @@ pub fn call(name: &str, args: &[Matrix], nargout: usize) -> Result<Option<Vec<Ma
                 return Err(Error::new("Invalid call to sortrows"));
             }
             let (sorted, indices) = crate::rearrange_extra::sortrows(&args[0], args.get(1))?;
-            Ok(Some(if nargout > 1 { vec![sorted, indices] } else { vec![sorted] }))
+            Ok(Some(if nargout > 1 {
+                vec![sorted, indices]
+            } else {
+                vec![sorted]
+            }))
         }
         "vec" | "vech" => {
             if args.len() != 1 || nargout > 1 {
                 return Err(Error::new(format!("Invalid call to {name}")));
             }
-            one(if name == "vec" { crate::rearrange_extra::vec(&args[0])? } else { crate::rearrange_extra::vech(&args[0])? })
+            one(if name == "vec" {
+                crate::rearrange_extra::vec(&args[0])?
+            } else {
+                crate::rearrange_extra::vech(&args[0])?
+            })
         }
         "blkdiag" => {
             if args.is_empty() || nargout > 1 {
@@ -251,23 +301,37 @@ pub fn call(name: &str, args: &[Matrix], nargout: usize) -> Result<Option<Vec<Ma
         }
         "mode" => {
             if !(1..=2).contains(&args.len()) || nargout > 2 {
-                return Err(Error::new("mode: only one or two numeric outputs are supported"));
+                return Err(Error::new(
+                    "mode: only one or two numeric outputs are supported",
+                ));
             }
             let (values, counts) = match args.get(1) {
-                Some(dim) => crate::descriptive_extra::mode_dim_with_count(&args[0], usize_arg(dim, name)?)?,
+                Some(dim) => {
+                    crate::descriptive_extra::mode_dim_with_count(&args[0], usize_arg(dim, name)?)?
+                }
                 None => crate::descriptive_extra::mode_with_count(&args[0]),
             };
-            Ok(Some(if nargout > 1 { vec![values, counts] } else { vec![values] }))
+            Ok(Some(if nargout > 1 {
+                vec![values, counts]
+            } else {
+                vec![values]
+            }))
         }
         "histc" => {
             if !(2..=3).contains(&args.len()) || nargout > 2 {
                 return Err(Error::new("Invalid call to histc"));
             }
             let (counts, indices) = match args.get(2) {
-                Some(dim) => crate::descriptive_extra::histc_dim(&args[0], &args[1], usize_arg(dim, name)?)?,
+                Some(dim) => {
+                    crate::descriptive_extra::histc_dim(&args[0], &args[1], usize_arg(dim, name)?)?
+                }
                 None => crate::descriptive_extra::histc(&args[0], &args[1])?,
             };
-            Ok(Some(if nargout > 1 { vec![counts, indices] } else { vec![counts] }))
+            Ok(Some(if nargout > 1 {
+                vec![counts, indices]
+            } else {
+                vec![counts]
+            }))
         }
         "meansq" => {
             if !(1..=2).contains(&args.len()) || nargout > 1 {
@@ -281,15 +345,23 @@ pub fn call(name: &str, args: &[Matrix], nargout: usize) -> Result<Option<Vec<Ma
         }
         "interp1" => {
             if args.len() != 3 || nargout > 1 {
-                return Err(Error::new("interp1: only linear interpolation with three numeric inputs is supported"));
+                return Err(Error::new(
+                    "interp1: only linear interpolation with three numeric inputs is supported",
+                ));
             }
-            one(crate::interpolation_extra::interp1(&args[0], &args[1], &args[2])?)
+            one(crate::interpolation_extra::interp1(
+                &args[0], &args[1], &args[2],
+            )?)
         }
         "polyfit" => {
             if args.len() != 3 || nargout > 1 {
                 return Err(Error::new("polyfit: only one output is supported"));
             }
-            one(crate::interpolation_extra::polyfit(&args[0], &args[1], usize_arg(&args[2], name)?)?)
+            one(crate::interpolation_extra::polyfit(
+                &args[0],
+                &args[1],
+                usize_arg(&args[2], name)?,
+            )?)
         }
         "sinc" => {
             if args.len() != 1 || nargout > 1 {
@@ -306,11 +378,15 @@ pub fn call(name: &str, args: &[Matrix], nargout: usize) -> Result<Option<Vec<Ma
                 _ => None,
             };
             let dim = args.get(2).map(|d| usize_arg(d, name)).transpose()?;
-            one(crate::signal_extra::unwrap_with_options(&args[0], tol, dim)?)
+            one(crate::signal_extra::unwrap_with_options(
+                &args[0], tol, dim,
+            )?)
         }
         "bartlett" | "blackman" | "hamming" | "hanning" => {
             if args.len() != 1 || nargout > 1 {
-                return Err(Error::new(format!("Invalid call to {name}: only symmetric windows are supported")));
+                return Err(Error::new(format!(
+                    "Invalid call to {name}: only symmetric windows are supported"
+                )));
             }
             let n = usize_arg(&args[0], name)?;
             let result = match name {
@@ -358,7 +434,12 @@ pub fn call(name: &str, args: &[Matrix], nargout: usize) -> Result<Option<Vec<Ma
             if args.len() != 2 || nargout > 1 {
                 return Err(Error::new("Invalid call to atan2d"));
             }
-            one(ops::broadcast(&args[0], &args[1], name, crate::trig_extra::atan2d)?)
+            one(ops::broadcast(
+                &args[0],
+                &args[1],
+                name,
+                crate::trig_extra::atan2d,
+            )?)
         }
         "cart2pol" | "pol2cart" | "cart2sph" | "sph2cart" => {
             if nargout > 3 {
@@ -374,10 +455,18 @@ pub fn call(name: &str, args: &[Matrix], nargout: usize) -> Result<Option<Vec<Ma
                     let (a, b) = crate::coordinates::pol2cart(&inputs[0], &inputs[1])?;
                     (a, b, Matrix::zeros((0, 0)))
                 }
-                ("cart2pol", 3) => crate::coordinates::cart2cyl(&inputs[0], &inputs[1], &inputs[2])?,
-                ("pol2cart", 3) => crate::coordinates::cyl2cart(&inputs[0], &inputs[1], &inputs[2])?,
-                ("cart2sph", 3) => crate::coordinates::cart2sph(&inputs[0], &inputs[1], &inputs[2])?,
-                ("sph2cart", 3) => crate::coordinates::sph2cart(&inputs[0], &inputs[1], &inputs[2])?,
+                ("cart2pol", 3) => {
+                    crate::coordinates::cart2cyl(&inputs[0], &inputs[1], &inputs[2])?
+                }
+                ("pol2cart", 3) => {
+                    crate::coordinates::cyl2cart(&inputs[0], &inputs[1], &inputs[2])?
+                }
+                ("cart2sph", 3) => {
+                    crate::coordinates::cart2sph(&inputs[0], &inputs[1], &inputs[2])?
+                }
+                ("sph2cart", 3) => {
+                    crate::coordinates::sph2cart(&inputs[0], &inputs[1], &inputs[2])?
+                }
                 _ => return Err(Error::new(format!("Invalid call to {name}"))),
             };
             Ok(Some(match nargout {
@@ -388,7 +477,11 @@ pub fn call(name: &str, args: &[Matrix], nargout: usize) -> Result<Option<Vec<Ma
         }
         "unique" | "union" | "intersect" | "setdiff" | "setxor" | "ismember" => {
             let required = if name == "unique" { 1 } else { 2 };
-            let outputs = if matches!(name, "setdiff" | "ismember") { 2 } else { 3 };
+            let outputs = if matches!(name, "setdiff" | "ismember") {
+                2
+            } else {
+                3
+            };
             if args.len() != required || nargout > outputs {
                 return Err(Error::new(format!("Invalid call to {name}")));
             }
@@ -407,7 +500,9 @@ pub fn call(name: &str, args: &[Matrix], nargout: usize) -> Result<Option<Vec<Ma
                     crate::statistics_extra::cumtrapz_dim(y, usize_arg(dim, name)?)?
                 }
                 [x, y] => crate::statistics_extra::cumtrapz_xy(x, y)?,
-                [x, y, dim] => crate::statistics_extra::cumtrapz_xy_dim(x, y, usize_arg(dim, name)?)?,
+                [x, y, dim] => {
+                    crate::statistics_extra::cumtrapz_xy_dim(x, y, usize_arg(dim, name)?)?
+                }
                 _ => unreachable!(),
             };
             one(result)
@@ -422,7 +517,9 @@ pub fn call(name: &str, args: &[Matrix], nargout: usize) -> Result<Option<Vec<Ma
                     crate::statistics_extra::cov_with_normalization(x, usize_arg(opt, name)?)?
                 }
                 [x, y] => crate::statistics_extra::cov_xy(x, y)?,
-                [x, y, opt] => crate::statistics_extra::cov_xy_with_normalization(x, y, usize_arg(opt, name)?)?,
+                [x, y, opt] => {
+                    crate::statistics_extra::cov_xy_with_normalization(x, y, usize_arg(opt, name)?)?
+                }
                 _ => unreachable!(),
             };
             one(result)
@@ -450,7 +547,11 @@ pub fn call(name: &str, args: &[Matrix], nargout: usize) -> Result<Option<Vec<Ma
             } else {
                 50
             };
-            one(crate::grid_extra::logspace(crate::as_scalar(&args[0])?, crate::as_scalar(&args[1])?, count)?)
+            one(crate::grid_extra::logspace(
+                crate::as_scalar(&args[0])?,
+                crate::as_scalar(&args[1])?,
+                count,
+            )?)
         }
         "meshgrid" | "ndgrid" => {
             if !(1..=2).contains(&args.len()) || nargout > 2 {
@@ -464,7 +565,11 @@ pub fn call(name: &str, args: &[Matrix], nargout: usize) -> Result<Option<Vec<Ma
             } else {
                 crate::grid_extra::ndgrid(&args[0], args.get(1))?
             };
-            Ok(Some(if nargout >= 2 { vec![first, second] } else { vec![first] }))
+            Ok(Some(if nargout >= 2 {
+                vec![first, second]
+            } else {
+                vec![first]
+            }))
         }
         "deconv" | "polyvalm" | "polyreduce" | "polyaffine" => {
             let required = if name == "polyreduce" { 1 } else { 2 };
@@ -474,8 +579,13 @@ pub fn call(name: &str, args: &[Matrix], nargout: usize) -> Result<Option<Vec<Ma
             }
             match name {
                 "deconv" => {
-                    let (quotient, remainder) = crate::polynomial_extra::deconv(&args[0], &args[1])?;
-                    Ok(Some(if nargout >= 2 { vec![quotient, remainder] } else { vec![quotient] }))
+                    let (quotient, remainder) =
+                        crate::polynomial_extra::deconv(&args[0], &args[1])?;
+                    Ok(Some(if nargout >= 2 {
+                        vec![quotient, remainder]
+                    } else {
+                        vec![quotient]
+                    }))
                 }
                 "polyvalm" => one(crate::polynomial_extra::polyvalm(&args[0], &args[1])?),
                 "polyreduce" => one(crate::polynomial_extra::polyreduce(&args[0])?),
@@ -493,7 +603,11 @@ pub fn call(name: &str, args: &[Matrix], nargout: usize) -> Result<Option<Vec<Ma
             })
         }
         "bandwidth" | "isdiag" | "istril" | "istriu" | "isbanded" => {
-            let valid_arity = if name == "isbanded" { args.len() == 3 } else { args.len() == 1 };
+            let valid_arity = if name == "isbanded" {
+                args.len() == 3
+            } else {
+                args.len() == 1
+            };
             let max_outputs = if name == "bandwidth" { 2 } else { 1 };
             if !valid_arity || nargout > max_outputs {
                 return Err(Error::new(format!("Invalid call to {name}")));
@@ -525,14 +639,17 @@ pub fn call(name: &str, args: &[Matrix], nargout: usize) -> Result<Option<Vec<Ma
                 "compan" => args.len() == 1,
                 _ => (1..=2).contains(&args.len()),
             };
-            if !valid_arity || (nargout > 1 && !(name == "polyder" && args.len() == 2 && nargout == 2)) {
+            if !valid_arity
+                || (nargout > 1 && !(name == "polyder" && args.len() == 2 && nargout == 2))
+            {
                 return Err(Error::new(format!("Invalid call to {name}")));
             }
             match name {
                 "polyval" => one(crate::polynomial::polyval(&args[0], &args[1])?),
                 "polyder" => {
                     if nargout == 2 {
-                        let (numerator, denominator) = crate::polynomial_options::polyder_quotient(&args[0], &args[1])?;
+                        let (numerator, denominator) =
+                            crate::polynomial_options::polyder_quotient(&args[0], &args[1])?;
                         return Ok(Some(vec![numerator, denominator]));
                     }
                     let p = if args.len() == 2 {
@@ -576,7 +693,11 @@ pub fn call(name: &str, args: &[Matrix], nargout: usize) -> Result<Option<Vec<Ma
                     let turns = match args.get(1) {
                         Some(k) => {
                             let k = crate::as_scalar(k)?;
-                            if !k.is_finite() || k.fract() != 0.0 || k < i64::MIN as f64 || k >= -(i64::MIN as f64) {
+                            if !k.is_finite()
+                                || k.fract() != 0.0
+                                || k < i64::MIN as f64
+                                || k >= -(i64::MIN as f64)
+                            {
                                 return Err(Error::new("rot90: K must be an integer"));
                             }
                             k as i64
@@ -601,18 +722,30 @@ pub fn call(name: &str, args: &[Matrix], nargout: usize) -> Result<Option<Vec<Ma
         }
         "eye" => {
             let (r, c) = dims(args, name)?;
-            one(Matrix::from_shape_fn((r, c), |(i, j)| (i == j) as u8 as f64))
+            one(Matrix::from_shape_fn((r, c), |(i, j)| {
+                (i == j) as u8 as f64
+            }))
         }
         "randi" => {
             need(name, args, 1)?;
-            let (lo, hi) = if args[0].len() >= 2 { (args[0][[0, 0]], args[0][[0, 1]]) } else { (1.0, args[0][[0, 0]]) };
+            let (lo, hi) = if args[0].len() >= 2 {
+                (args[0][[0, 0]], args[0][[0, 1]])
+            } else {
+                (1.0, args[0][[0, 0]])
+            };
             let (r, c) = dims(&args[1..], name)?;
-            one(Matrix::from_shape_fn((r, c), |_| lo + (rand_f64() * (hi - lo + 1.0)).floor()))
+            one(Matrix::from_shape_fn((r, c), |_| {
+                lo + (rand_f64() * (hi - lo + 1.0)).floor()
+            }))
         }
         "linspace" => {
             need(name, args, 2)?;
             let n = args.get(2).map_or(Ok(100), |n| usize_arg(n, name))?;
-            one(crate::linspace(crate::as_scalar(&args[0])?, crate::as_scalar(&args[1])?, n))
+            one(crate::linspace(
+                crate::as_scalar(&args[0])?,
+                crate::as_scalar(&args[1])?,
+                n,
+            ))
         }
         "colon" => {
             need(name, args, 2)?;
@@ -631,28 +764,83 @@ pub fn call(name: &str, args: &[Matrix], nargout: usize) -> Result<Option<Vec<Ma
                 _ => crate::fft::timevec(n, fs),
             })
         }
-        "fftshift" => { need(name, args, 1)?; one(crate::fft::fftshift(&args[0])) }
-        "ifftshift" => { need(name, args, 1)?; one(crate::fft::ifftshift(&args[0])) }
-        "nextpow2" => { need(name, args, 1)?; one(args[0].mapv(crate::fft::nextpow2)) }
-        "numel" => { need(name, args, 1)?; one(scalar(args[0].len() as f64)) }
-        "length" => { need(name, args, 1)?; one(scalar(if args[0].is_empty() { 0 } else { args[0].nrows().max(args[0].ncols()) } as f64)) }
-        "rows" => { need(name, args, 1)?; one(scalar(args[0].nrows() as f64)) }
-        "columns" => { need(name, args, 1)?; one(scalar(args[0].ncols() as f64)) }
+        "fftshift" => {
+            need(name, args, 1)?;
+            one(crate::fft::fftshift(&args[0]))
+        }
+        "ifftshift" => {
+            need(name, args, 1)?;
+            one(crate::fft::ifftshift(&args[0]))
+        }
+        "nextpow2" => {
+            need(name, args, 1)?;
+            one(args[0].mapv(crate::fft::nextpow2))
+        }
+        "numel" => {
+            need(name, args, 1)?;
+            one(scalar(args[0].len() as f64))
+        }
+        "length" => {
+            need(name, args, 1)?;
+            one(scalar(if args[0].is_empty() {
+                0
+            } else {
+                args[0].nrows().max(args[0].ncols())
+            } as f64))
+        }
+        "rows" => {
+            need(name, args, 1)?;
+            one(scalar(args[0].nrows() as f64))
+        }
+        "columns" => {
+            need(name, args, 1)?;
+            one(scalar(args[0].ncols() as f64))
+        }
         "ndims" => one(scalar(2.0)),
-        "isempty" => { need(name, args, 1)?; one(bool_m(args[0].is_empty())) }
-        "isscalar" => { need(name, args, 1)?; one(bool_m(args[0].len() == 1)) }
-        "isvector" => { need(name, args, 1)?; one(bool_m((args[0].nrows() == 1 || args[0].ncols() == 1) && args[0].len() >= 1)) }
-        "issquare" => { need(name, args, 1)?; one(bool_m(args[0].nrows() == args[0].ncols())) }
-        "isrow" => { need(name, args, 1)?; one(bool_m(args[0].nrows() == 1)) }
-        "iscolumn" => { need(name, args, 1)?; one(bool_m(args[0].ncols() == 1)) }
-        "ismatrix" => { need(name, args, 1)?; one(bool_m(true)) }
+        "isempty" => {
+            need(name, args, 1)?;
+            one(bool_m(args[0].is_empty()))
+        }
+        "isscalar" => {
+            need(name, args, 1)?;
+            one(bool_m(args[0].len() == 1))
+        }
+        "isvector" => {
+            need(name, args, 1)?;
+            one(bool_m(
+                (args[0].nrows() == 1 || args[0].ncols() == 1) && args[0].len() >= 1,
+            ))
+        }
+        "issquare" => {
+            need(name, args, 1)?;
+            one(bool_m(args[0].nrows() == args[0].ncols()))
+        }
+        "isrow" => {
+            need(name, args, 1)?;
+            one(bool_m(args[0].nrows() == 1))
+        }
+        "iscolumn" => {
+            need(name, args, 1)?;
+            one(bool_m(args[0].ncols() == 1))
+        }
+        "ismatrix" => {
+            need(name, args, 1)?;
+            one(bool_m(true))
+        }
         "nthroot" => {
             need(name, args, 2)?;
             one(ops::broadcast(&args[0], &args[1], name, |x, n| {
-                if x < 0.0 && n % 2.0 != 0.0 { -(-x).powf(1.0 / n) } else { x.powf(1.0 / n) }
+                if x < 0.0 && n % 2.0 != 0.0 {
+                    -(-x).powf(1.0 / n)
+                } else {
+                    x.powf(1.0 / n)
+                }
             })?)
         }
-        "sumsq" => { need(name, args, 1)?; call("sum", &[args[0].mapv(|x| x * x)], 1) }
+        "sumsq" => {
+            need(name, args, 1)?;
+            call("sum", &[args[0].mapv(|x| x * x)], 1)
+        }
         "range" => {
             need(name, args, 1)?;
             let hi = call("max", &args[..1], 1)?.unwrap().remove(0);
@@ -662,31 +850,47 @@ pub fn call(name: &str, args: &[Matrix], nargout: usize) -> Result<Option<Vec<Ma
         "cummax" | "cummin" => {
             need(name, args, 1)?;
             let dim = dim_arg(&args[0], args, 1)?;
-            one(reduce::cumulative(&args[0], dim, if name == "cummax" { f64::max } else { f64::min }))
+            one(reduce::cumulative(
+                &args[0],
+                dim,
+                if name == "cummax" { f64::max } else { f64::min },
+            ))
         }
         "kron" => {
             need(name, args, 2)?;
             let ((ar, ac), (br, bc)) = (args[0].dim(), args[1].dim());
-            one(Matrix::from_shape_fn((ar * br, ac * bc), |(i, j)| args[0][[i / br, j / bc]] * args[1][[i % br, j % bc]]))
+            one(Matrix::from_shape_fn((ar * br, ac * bc), |(i, j)| {
+                args[0][[i / br, j / bc]] * args[1][[i % br, j % bc]]
+            }))
         }
         "circshift" => {
             need(name, args, 2)?;
             let a = &args[0];
             let k = crate::as_scalar(&args[1])? as i64;
             let (r, c) = a.dim();
-            let by_col = args.get(2).map_or(r == 1, |d| matches!(crate::as_scalar(d), Ok(d) if d == 2.0));
-            if r * c == 0 { return one(a.clone()); }
-            one(Matrix::from_shape_fn((r, c), |(i, j)| if by_col {
-                a[[i, (j as i64 - k).rem_euclid(c as i64) as usize]]
-            } else {
-                a[[(i as i64 - k).rem_euclid(r as i64) as usize, j]]
+            let by_col = args
+                .get(2)
+                .map_or(r == 1, |d| matches!(crate::as_scalar(d), Ok(d) if d == 2.0));
+            if r * c == 0 {
+                return one(a.clone());
+            }
+            one(Matrix::from_shape_fn((r, c), |(i, j)| {
+                if by_col {
+                    a[[i, (j as i64 - k).rem_euclid(c as i64) as usize]]
+                } else {
+                    a[[(i as i64 - k).rem_euclid(r as i64) as usize, j]]
+                }
             }))
         }
         "size" => {
             need(name, args, 1)?;
             let (r, c) = args[0].dim();
             if let Some(d) = args.get(1) {
-                return one(scalar(match crate::as_scalar(d)? as usize { 1 => r as f64, 2 => c as f64, _ => 1.0 }));
+                return one(scalar(match crate::as_scalar(d)? as usize {
+                    1 => r as f64,
+                    2 => c as f64,
+                    _ => 1.0,
+                }));
             }
             if nargout >= 2 {
                 Ok(Some(vec![scalar(r as f64), scalar(c as f64)]))
@@ -712,22 +916,127 @@ pub fn call(name: &str, args: &[Matrix], nargout: usize) -> Result<Option<Vec<Ma
         }
         "repmat" => {
             need(name, args, 2)?;
-            let (m, n) = if args.len() >= 3 { (usize_arg(&args[1], name)?, usize_arg(&args[2], name)?) } else { dims(&args[1..], name)? };
+            let (m, n) = if args.len() >= 3 {
+                (usize_arg(&args[1], name)?, usize_arg(&args[2], name)?)
+            } else {
+                dims(&args[1..], name)?
+            };
             one(reduce::repmat(&args[0], m, n))
         }
-        "diag" => { need(name, args, 1)?; one(reduce::diag(&args[0])) }
-        "transpose" => { need(name, args, 1)?; one(ops::transpose(&args[0])) }
-        "fliplr" => { need(name, args, 1)?; let a = &args[0]; one(Matrix::from_shape_fn(a.dim(), |(i, j)| a[[i, a.ncols() - 1 - j]])) }
-        "flipud" => { need(name, args, 1)?; let a = &args[0]; one(Matrix::from_shape_fn(a.dim(), |(i, j)| a[[a.nrows() - 1 - i, j]])) }
+        "diag" => {
+            need(name, args, 1)?;
+            one(reduce::diag(&args[0]))
+        }
+        "transpose" => {
+            need(name, args, 1)?;
+            one(ops::transpose(&args[0]))
+        }
+        "fliplr" => {
+            need(name, args, 1)?;
+            let a = &args[0];
+            one(Matrix::from_shape_fn(a.dim(), |(i, j)| {
+                a[[i, a.ncols() - 1 - j]]
+            }))
+        }
+        "flipud" => {
+            need(name, args, 1)?;
+            let a = &args[0];
+            one(Matrix::from_shape_fn(a.dim(), |(i, j)| {
+                a[[a.nrows() - 1 - i, j]]
+            }))
+        }
         "flip" => {
             need(name, args, 1)?;
             let a = &args[0];
-            one(if a.nrows() == 1 { Matrix::from_shape_fn(a.dim(), |(i, j)| a[[i, a.ncols() - 1 - j]]) } else { Matrix::from_shape_fn(a.dim(), |(i, j)| a[[a.nrows() - 1 - i, j]]) })
+            one(if a.nrows() == 1 {
+                Matrix::from_shape_fn(a.dim(), |(i, j)| a[[i, a.ncols() - 1 - j]])
+            } else {
+                Matrix::from_shape_fn(a.dim(), |(i, j)| a[[a.nrows() - 1 - i, j]])
+            })
         }
-        "sum" | "prod" | "mean" | "median" | "std" | "var" | "any" | "all" => {
+        "var" | "std" => {
+            need(name, args, 1)?;
+            if args.len() > 3 {
+                return Err(Error::new(format!("Invalid call to {name}")));
+            }
+            if nargout > 2 {
+                return Err(Error::new(format!(
+                    "{name}: function called with too many outputs"
+                )));
+            }
+            let x = &args[0];
+            let w = args.get(1).filter(|m| !m.is_empty());
+            let explicit_dim = args.get(2).is_some_and(|d| !d.is_empty());
+            let dim = match args.get(2) {
+                None => reduce::VarDim::Dim(reduce::default_dim(x)),
+                Some(d) if d.is_empty() => reduce::VarDim::Dim(reduce::default_dim(x)),
+                Some(d) if d.len() == 1 => {
+                    let value = crate::as_scalar(d)?;
+                    if !value.is_finite() || value < 1.0 || value.fract() != 0.0 {
+                        return Err(Error::new(format!(
+                            "{name}: DIM must be a positive integer scalar, vector, or 'all'"
+                        )));
+                    }
+                    reduce::VarDim::Dim(value as usize)
+                }
+                Some(d) if d.nrows() == 1 || d.ncols() == 1 => {
+                    let vals: Vec<f64> = d.iter().copied().collect();
+                    if vals
+                        .iter()
+                        .any(|v| !v.is_finite() || *v < 1.0 || v.fract() != 0.0)
+                    {
+                        return Err(Error::new(format!(
+                            "{name}: DIM must be a positive integer scalar, vector, or 'all'"
+                        )));
+                    }
+                    let mut dims: Vec<usize> = vals.iter().map(|v| *v as usize).collect();
+                    let before = dims.len();
+                    dims.sort_unstable();
+                    dims.dedup();
+                    if dims.len() != before {
+                        return Err(Error::new(format!(
+                            "{name}: vector DIM must contain non-repeating positive integers"
+                        )));
+                    }
+                    if dims.contains(&1) && dims.contains(&2) {
+                        reduce::VarDim::All
+                    } else if dims.contains(&1) {
+                        reduce::VarDim::Dim(1)
+                    } else if dims.contains(&2) {
+                        reduce::VarDim::Dim(2)
+                    } else {
+                        reduce::VarDim::Dim(dims[0])
+                    }
+                }
+                Some(_) => {
+                    return Err(Error::new(format!(
+                        "{name}: DIM must be a positive integer scalar, vector, or 'all'"
+                    )));
+                }
+            };
+            if let Some(weights) = w {
+                if matches!(dim, reduce::VarDim::All) && weights.len() != 1 {
+                    return Err(Error::new(format!(
+                        "{name}: W must be either 0 or 1 when using 'all' as dimension"
+                    )));
+                }
+            }
+            let (v, mu) = reduce::var_with_weights(x, w, dim, name)?;
+            if x.is_empty() && x.dim() == (0, 0) && !explicit_dim {
+                let values = [scalar(f64::NAN), scalar(f64::NAN)];
+                return Ok(Some(if nargout >= 2 {
+                    values.into()
+                } else {
+                    vec![values[0].clone()]
+                }));
+            }
+            let v = if name == "std" { v.mapv(f64::sqrt) } else { v };
+            Ok(Some(if nargout >= 2 { vec![v, mu] } else { vec![v] }))
+        }
+        "sum" | "prod" | "mean" | "median" | "any" | "all" => {
             need(name, args, 1)?;
             let a = &args[0];
-            let dim = dim_arg(a, args, if matches!(name, "std" | "var") { 2 } else { 1 })?;
+            let dim = dim_arg(a, args, 1)?;
             if a.is_empty() && matches!(name, "any" | "all") {
                 return one(bool_m(name == "all"));
             }
@@ -736,8 +1045,6 @@ pub fn call(name: &str, args: &[Matrix], nargout: usize) -> Result<Option<Vec<Ma
                 "prod" => reduce::prod(a, dim),
                 "mean" => reduce::mean(a, dim),
                 "median" => reduce::median(a, dim),
-                "std" => reduce::std(a, dim),
-                "var" => reduce::var(a, dim),
                 "any" => reduce::any(a, dim),
                 _ => reduce::all(a, dim),
             })
@@ -745,13 +1052,26 @@ pub fn call(name: &str, args: &[Matrix], nargout: usize) -> Result<Option<Vec<Ma
         "cumsum" | "cumprod" => {
             need(name, args, 1)?;
             let dim = dim_arg(&args[0], args, 1)?;
-            one(reduce::cumulative(&args[0], dim, if name == "cumsum" { |a, b| a + b } else { |a, b| a * b }))
+            one(reduce::cumulative(
+                &args[0],
+                dim,
+                if name == "cumsum" {
+                    |a, b| a + b
+                } else {
+                    |a, b| a * b
+                },
+            ))
         }
         "max" | "min" => {
             need(name, args, 1)?;
             let is_max = name == "max";
             if args.len() >= 2 && !args[1].is_empty() {
-                return one(ops::broadcast(&args[0], &args[1], name, if is_max { f64::max } else { f64::min })?);
+                return one(ops::broadcast(
+                    &args[0],
+                    &args[1],
+                    name,
+                    if is_max { f64::max } else { f64::min },
+                )?);
             }
             let dim = dim_arg(&args[0], args, 2)?;
             let (v, i) = reduce::extreme(&args[0], dim, is_max);
@@ -762,51 +1082,135 @@ pub fn call(name: &str, args: &[Matrix], nargout: usize) -> Result<Option<Vec<Ma
             let (v, i) = reduce::sort(&args[0], false);
             Ok(Some(if nargout >= 2 { vec![v, i] } else { vec![v] }))
         }
-        "find" => { need(name, args, 1)?; one(reduce::find(&args[0])) }
+        "find" => {
+            need(name, args, 1)?;
+            one(reduce::find(&args[0]))
+        }
         "diff" => {
             need(name, args, 1)?;
             let a = &args[0];
             one(if a.nrows() == 1 {
-                row(a.iter().copied().collect::<Vec<_>>().windows(2).map(|w| w[1] - w[0]).collect())
+                row(a
+                    .iter()
+                    .copied()
+                    .collect::<Vec<_>>()
+                    .windows(2)
+                    .map(|w| w[1] - w[0])
+                    .collect())
             } else {
-                Matrix::from_shape_fn((a.nrows().saturating_sub(1), a.ncols()), |(i, j)| a[[i + 1, j]] - a[[i, j]])
+                Matrix::from_shape_fn((a.nrows().saturating_sub(1), a.ncols()), |(i, j)| {
+                    a[[i + 1, j]] - a[[i, j]]
+                })
             })
         }
         "trapz" => {
             need(name, args, 1)?;
-            let (x, y) = if args.len() >= 2 { (args[0].iter().copied().collect::<Vec<_>>(), args[1].iter().copied().collect::<Vec<_>>()) } else { ((0..args[0].len()).map(|i| i as f64).collect(), args[0].iter().copied().collect()) };
-            if x.len() != y.len() { return Err(Error::new("trapz: X and Y must have the same shape")); }
-            one(scalar((1..x.len()).map(|i| (x[i] - x[i - 1]) * (y[i] + y[i - 1]) / 2.0).sum()))
+            let (x, y) = if args.len() >= 2 {
+                (
+                    args[0].iter().copied().collect::<Vec<_>>(),
+                    args[1].iter().copied().collect::<Vec<_>>(),
+                )
+            } else {
+                (
+                    (0..args[0].len()).map(|i| i as f64).collect(),
+                    args[0].iter().copied().collect(),
+                )
+            };
+            if x.len() != y.len() {
+                return Err(Error::new("trapz: X and Y must have the same shape"));
+            }
+            one(scalar(
+                (1..x.len())
+                    .map(|i| (x[i] - x[i - 1]) * (y[i] + y[i - 1]) / 2.0)
+                    .sum(),
+            ))
         }
-        "det" => { need(name, args, 1)?; one(scalar(linalg::det(&args[0])?)) }
-        "inv" => { need(name, args, 1)?; one(linalg::inv(&args[0])?) }
-        "trace" => { need(name, args, 1)?; one(scalar(linalg::trace(&args[0])?)) }
+        "det" => {
+            need(name, args, 1)?;
+            one(scalar(linalg::det(&args[0])?))
+        }
+        "inv" => {
+            need(name, args, 1)?;
+            one(linalg::inv(&args[0])?)
+        }
+        "trace" => {
+            need(name, args, 1)?;
+            one(scalar(linalg::trace(&args[0])?))
+        }
         "norm" => {
             if args.is_empty() || args.len() > 2 {
                 return Err(Error::new("Invalid call to norm"));
             }
-            let p = args.get(1).map(crate::as_scalar).transpose()?.unwrap_or(2.0);
+            let p = args
+                .get(1)
+                .map(crate::as_scalar)
+                .transpose()?
+                .unwrap_or(2.0);
             let a = crate::complex::CMatrix::from_real(args[0].clone());
-            one(scalar(crate::decomp::norm(&a, crate::decomp::NormType::P(p))?))
+            one(scalar(crate::decomp::norm(
+                &a,
+                crate::decomp::NormType::P(p),
+            )?))
         }
-        "dot" => { need(name, args, 2)?; one(scalar(linalg::dot(&args[0], &args[1])?)) }
-        "cross" => { need(name, args, 2)?; one(linalg::cross(&args[0], &args[1])?) }
-        "mod" => { need(name, args, 2)?; one(ops::modulo(&args[0], &args[1])?) }
-        "rem" => { need(name, args, 2)?; one(ops::rem(&args[0], &args[1])?) }
-        "atan2" => { need(name, args, 2)?; one(ops::atan2(&args[0], &args[1])?) }
-        "power" => { need(name, args, 2)?; one(ops::epow(&args[0], &args[1])?) }
-        "hypot" => { need(name, args, 2)?; one(ops::broadcast(&args[0], &args[1], "hypot", f64::hypot)?) }
-        "gcd" => { need(name, args, 2)?; one(ops::broadcast(&args[0], &args[1], "gcd", ops::gcd)?) }
-        "lcm" => { need(name, args, 2)?; one(ops::broadcast(&args[0], &args[1], "lcm", ops::lcm)?) }
-        "isprime" => { need(name, args, 1)?; one(args[0].mapv(|x| ops::is_prime(x) as u8 as f64)) }
+        "dot" => {
+            need(name, args, 2)?;
+            one(scalar(linalg::dot(&args[0], &args[1])?))
+        }
+        "cross" => {
+            need(name, args, 2)?;
+            one(linalg::cross(&args[0], &args[1])?)
+        }
+        "mod" => {
+            need(name, args, 2)?;
+            one(ops::modulo(&args[0], &args[1])?)
+        }
+        "rem" => {
+            need(name, args, 2)?;
+            one(ops::rem(&args[0], &args[1])?)
+        }
+        "atan2" => {
+            need(name, args, 2)?;
+            one(ops::atan2(&args[0], &args[1])?)
+        }
+        "power" => {
+            need(name, args, 2)?;
+            one(ops::epow(&args[0], &args[1])?)
+        }
+        "hypot" => {
+            need(name, args, 2)?;
+            one(ops::broadcast(&args[0], &args[1], "hypot", f64::hypot)?)
+        }
+        "gcd" => {
+            need(name, args, 2)?;
+            one(ops::broadcast(&args[0], &args[1], "gcd", ops::gcd)?)
+        }
+        "lcm" => {
+            need(name, args, 2)?;
+            one(ops::broadcast(&args[0], &args[1], "lcm", ops::lcm)?)
+        }
+        "isprime" => {
+            need(name, args, 1)?;
+            one(args[0].mapv(|x| ops::is_prime(x) as u8 as f64))
+        }
         "nchoosek" => {
             need(name, args, 2)?;
-            let (n, k) = (crate::as_scalar(&args[0])?, crate::as_scalar(&args[1])?.min(crate::as_scalar(&args[0])? - crate::as_scalar(&args[1])?));
-            one(scalar((0..k.max(0.0) as u64).fold(1.0, |acc, i| acc * (n - i as f64) / (i as f64 + 1.0)).round()))
+            let (n, k) = (
+                crate::as_scalar(&args[0])?,
+                crate::as_scalar(&args[1])?
+                    .min(crate::as_scalar(&args[0])? - crate::as_scalar(&args[1])?),
+            );
+            one(scalar(
+                (0..k.max(0.0) as u64)
+                    .fold(1.0, |acc, i| acc * (n - i as f64) / (i as f64 + 1.0))
+                    .round(),
+            ))
         }
         "primes" => {
             need(name, args, 1)?;
-            one(row((2..=crate::as_scalar(&args[0])?.floor() as u64).filter(|&n| ops::is_prime(n as f64)).map(|n| n as f64).collect()))
+            one(row((2..=crate::as_scalar(&args[0])?.floor() as u64)
+                .filter(|&n| ops::is_prime(n as f64))
+                .map(|n| n as f64)
+                .collect()))
         }
         "magic" => {
             need(name, args, 1)?;
@@ -823,14 +1227,35 @@ pub fn call(name: &str, args: &[Matrix], nargout: usize) -> Result<Option<Vec<Ma
             };
             one(Matrix::from_shape_fn(a.dim(), |(i, j)| {
                 let d = j as f64 - i as f64;
-                if (name == "triu" && d >= k) || (name == "tril" && d <= k) { a[[i, j]] } else { 0.0 }
+                if (name == "triu" && d >= k) || (name == "tril" && d <= k) {
+                    a[[i, j]]
+                } else {
+                    0.0
+                }
             }))
         }
-        "double" => { need(name, args, 1)?; one(args[0].clone()) }
-        "logical" => { need(name, args, 1)?; one(args[0].mapv(|x| (x != 0.0) as u8 as f64)) }
-        "nnz" => { need(name, args, 1)?; one(scalar(args[0].iter().filter(|x| **x != 0.0).count() as f64)) }
-        "xor" => { need(name, args, 2)?; one(ops::broadcast(&args[0], &args[1], "xor", |a, b| ((a != 0.0) != (b != 0.0)) as u8 as f64)?) }
-        "isequal" => { need(name, args, 2)?; one(bool_m(args[0] == args[1])) }
+        "double" => {
+            need(name, args, 1)?;
+            one(args[0].clone())
+        }
+        "logical" => {
+            need(name, args, 1)?;
+            one(args[0].mapv(|x| (x != 0.0) as u8 as f64))
+        }
+        "nnz" => {
+            need(name, args, 1)?;
+            one(scalar(args[0].iter().filter(|x| **x != 0.0).count() as f64))
+        }
+        "xor" => {
+            need(name, args, 2)?;
+            one(ops::broadcast(&args[0], &args[1], "xor", |a, b| {
+                ((a != 0.0) != (b != 0.0)) as u8 as f64
+            })?)
+        }
+        "isequal" => {
+            need(name, args, 2)?;
+            one(bool_m(args[0] == args[1]))
+        }
         "horzcat" => one(crate::hcat(args)?),
         "vertcat" => one(crate::vcat(args)?),
         _ => Ok(None),
@@ -851,7 +1276,11 @@ fn magic(n: usize) -> Result<Matrix> {
         for k in 1..=n * n {
             m[[i, j]] = k as f64;
             let (ni, nj) = ((i + n - 1) % n, (j + 1) % n);
-            if m[[ni, nj]] != 0.0 { i = (i + 1) % n; } else { (i, j) = (ni, nj); }
+            if m[[ni, nj]] != 0.0 {
+                i = (i + 1) % n;
+            } else {
+                (i, j) = (ni, nj);
+            }
         }
         m
     };
@@ -860,7 +1289,11 @@ fn magic(n: usize) -> Result<Matrix> {
     } else if n % 4 == 0 {
         Matrix::from_shape_fn((n, n), |(i, j)| {
             let v = (i * n + j + 1) as f64;
-            if (i % 4 == j % 4) || ((i % 4) + (j % 4) == 3) { (n * n + 1) as f64 - v } else { v }
+            if (i % 4 == j % 4) || ((i % 4) + (j % 4) == 3) {
+                (n * n + 1) as f64 - v
+            } else {
+                v
+            }
         })
     } else {
         let h = n / 2;
@@ -907,7 +1340,10 @@ mod tests {
     #[test]
     fn constructors() {
         assert_eq!(c("zeros", &[scalar(2.0), scalar(3.0)]).dim(), (2, 3));
-        assert_eq!(c("eye", &[scalar(2.0)]), crate::array![[1.0, 0.0], [0.0, 1.0]]);
+        assert_eq!(
+            c("eye", &[scalar(2.0)]),
+            crate::array![[1.0, 0.0], [0.0, 1.0]]
+        );
         assert_eq!(c("pi", &[]), scalar(std::f64::consts::PI));
         assert_eq!(c("ones", &[row(vec![2.0, 2.0])]).dim(), (2, 2));
     }
@@ -916,7 +1352,10 @@ mod tests {
     fn trig_and_math() {
         assert!((c("sin", &[scalar(std::f64::consts::FRAC_PI_2)])[[0, 0]] - 1.0).abs() < 1e-12);
         assert_eq!(c("sqrt", &[row(vec![4.0, 9.0])]), row(vec![2.0, 3.0]));
-        assert_eq!(c("max", &[row(vec![1.0, 5.0]), scalar(3.0)]), row(vec![3.0, 5.0]));
+        assert_eq!(
+            c("max", &[row(vec![1.0, 5.0]), scalar(3.0)]),
+            row(vec![3.0, 5.0])
+        );
     }
 
     #[test]
@@ -928,10 +1367,30 @@ mod tests {
     }
 
     #[test]
+    fn variance_accepts_normalization_and_dimension_options() {
+        let x = crate::col(vec![1.0, 3.0]);
+        let values = call("var", &[x.clone(), scalar(1.0)], 2).unwrap().unwrap();
+        assert_eq!(values, vec![scalar(1.0), scalar(2.0)]);
+        assert_eq!(
+            call("std", &[x.clone()], 1).unwrap().unwrap(),
+            vec![scalar(2.0f64.sqrt())]
+        );
+        assert!(call("var", &[x.clone(), scalar(2.0)], 1).is_err());
+        assert!(call("var", &[x, scalar(0.0)], 3).is_err());
+        let empty = call("var", &[Matrix::zeros((0, 0))], 1).unwrap().unwrap();
+        assert_eq!(empty.len(), 1);
+        assert!(empty[0][[0, 0]].is_nan());
+        assert!(call("var", &[Matrix::zeros((0, 0)), scalar(2.0)], 1).is_err());
+    }
+
+    #[test]
     fn roadmap_batch_one() {
         let v = |x: &[f64]| row(x.to_vec());
         let c = |n: &str, a: &[Matrix]| call(n, a, 1).unwrap().unwrap().remove(0);
-        assert_eq!(c("circshift", &[v(&[1.0, 2.0, 3.0]), scalar(1.0)]), v(&[3.0, 1.0, 2.0]));
+        assert_eq!(
+            c("circshift", &[v(&[1.0, 2.0, 3.0]), scalar(1.0)]),
+            v(&[3.0, 1.0, 2.0])
+        );
         assert_eq!(c("cummax", &[v(&[1.0, 3.0, 2.0])]), v(&[1.0, 3.0, 3.0]));
         assert_eq!(c("range", &[v(&[1.0, 5.0, 3.0])]), scalar(4.0));
         assert_eq!(c("sumsq", &[v(&[1.0, 2.0])]), scalar(5.0));
@@ -951,8 +1410,14 @@ mod tests {
         for n in [3, 4, 5, 6, 8] {
             let m = magic(n).unwrap();
             let target = (n * (n * n + 1) / 2) as f64;
-            assert!(m.rows().into_iter().all(|r| r.sum() == target), "rows n={n}");
-            assert!(m.columns().into_iter().all(|r| r.sum() == target), "cols n={n}");
+            assert!(
+                m.rows().into_iter().all(|r| r.sum() == target),
+                "rows n={n}"
+            );
+            assert!(
+                m.columns().into_iter().all(|r| r.sum() == target),
+                "cols n={n}"
+            );
             assert_eq!((0..n).map(|i| m[[i, i]]).sum::<f64>(), target, "diag n={n}");
         }
     }

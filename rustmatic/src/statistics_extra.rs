@@ -7,6 +7,18 @@
 
 use crate::{Error, Matrix, Result, scalar};
 
+/// NaN-row handling for covariance calculations.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum CovNanPolicy {
+    /// Include NaNs in arithmetic, so affected covariance values become NaN.
+    #[default]
+    Include,
+    /// Discard each observation containing a NaN in any variable.
+    OmitRows,
+    /// Discard observations containing NaNs separately for each variable pair.
+    PartialRows,
+}
+
 /// Returns the cumulative trapezoidal integral using unit spacing along Octave's
 /// default dimension (the first non-singleton dimension).
 ///
@@ -118,8 +130,8 @@ fn vector_value(vector: &Matrix, index: usize) -> f64 {
 /// rows are observations and columns are variables. Empty input behavior follows
 /// Octave's shape-sensitive conventions: a 0xN input returns an NxN NaN matrix,
 /// an Mx0 input returns 0x0, and a 0x0 input returns scalar NaN. NaNs are
-/// included and propagate through arithmetic; omit/partial-row policies are not
-/// provided.
+/// included and propagate through arithmetic by default. [`cov_with_nan_policy`]
+/// additionally supports global and pairwise row omission.
 pub fn cov(x: &Matrix) -> Result<Matrix> {
     cov_with_normalization(x, 0)
 }
@@ -129,13 +141,22 @@ pub fn cov(x: &Matrix) -> Result<Matrix> {
 /// `normalization` is 0 for sample normalization (`N - 1`) or 1 for population
 /// normalization (`N`). For a single observation, either choice yields zeros.
 pub fn cov_with_normalization(x: &Matrix, normalization: usize) -> Result<Matrix> {
+    cov_with_nan_policy(x, normalization, CovNanPolicy::Include)
+}
+
+/// Computes covariance using the selected NaN-row policy.
+pub fn cov_with_nan_policy(
+    x: &Matrix,
+    normalization: usize,
+    nan_policy: CovNanPolicy,
+) -> Result<Matrix> {
     check_normalization(normalization)?;
     let data = if is_row_vector(x) {
         x.t().to_owned()
     } else {
         x.clone()
     };
-    covariance_columns(&data, normalization)
+    covariance_columns_with_policy(&data, normalization, nan_policy)
 }
 
 /// Computes Octave's two-input covariance matrix for real arrays of equal size.
@@ -149,6 +170,16 @@ pub fn cov_xy(x: &Matrix, y: &Matrix) -> Result<Matrix> {
 
 /// Computes `cov_xy` with sample (`0`) or population (`1`) normalization.
 pub fn cov_xy_with_normalization(x: &Matrix, y: &Matrix, normalization: usize) -> Result<Matrix> {
+    cov_xy_with_nan_policy(x, y, normalization, CovNanPolicy::Include)
+}
+
+/// Computes two-input covariance using the selected NaN-row policy.
+pub fn cov_xy_with_nan_policy(
+    x: &Matrix,
+    y: &Matrix,
+    normalization: usize,
+    nan_policy: CovNanPolicy,
+) -> Result<Matrix> {
     check_normalization(normalization)?;
     if x.len() != y.len() {
         return Err(Error::new(
@@ -158,17 +189,83 @@ pub fn cov_xy_with_normalization(x: &Matrix, y: &Matrix, normalization: usize) -
     if x.is_empty() {
         return Ok(Matrix::from_elem((2, 2), f64::NAN));
     }
-    let xv = column_major_values(x);
-    let yv = column_major_values(y);
-    let n = xv.len();
+    let (mut xv, mut yv) = (column_major_values(x), column_major_values(y));
+    if nan_policy != CovNanPolicy::Include {
+        let valid: Vec<usize> = (0..xv.len())
+            .filter(|&i| !xv[i].is_nan() && !yv[i].is_nan())
+            .collect();
+        xv = valid.iter().map(|&i| xv[i]).collect();
+        yv = valid.iter().map(|&i| yv[i]).collect();
+    }
+    covariance_pair(&xv, &yv, normalization)
+}
+
+fn covariance_columns_with_policy(
+    x: &Matrix,
+    normalization: usize,
+    nan_policy: CovNanPolicy,
+) -> Result<Matrix> {
+    if nan_policy == CovNanPolicy::Include {
+        return covariance_columns(x, normalization);
+    }
+    let (observations, variables) = x.dim();
+    let mut filtered = Vec::new();
+    if nan_policy == CovNanPolicy::OmitRows {
+        for i in 0..observations {
+            if (0..variables).all(|j| !x[[i, j]].is_nan()) {
+                for j in 0..variables {
+                    filtered.push(x[[i, j]]);
+                }
+            }
+        }
+        let rows = if variables == 0 {
+            0
+        } else {
+            filtered.len() / variables
+        };
+        let clean = Matrix::from_shape_vec((rows, variables), filtered)
+            .map_err(|_| Error::new("cov: unable to allocate result"))?;
+        return covariance_columns(&clean, normalization);
+    }
+
+    let mut out = Matrix::from_elem((variables, variables), f64::NAN);
+    for i in 0..variables {
+        for j in i..variables {
+            let mut left = Vec::new();
+            let mut right = Vec::new();
+            for row in 0..observations {
+                let (a, b) = (x[[row, i]], x[[row, j]]);
+                if !a.is_nan() && !b.is_nan() {
+                    left.push(a);
+                    right.push(b);
+                }
+            }
+            let value = covariance_pair(&left, &right, normalization)?[[0, 1]];
+            out[[i, j]] = value;
+            out[[j, i]] = value;
+        }
+    }
+    Ok(out)
+}
+
+fn covariance_pair(x: &[f64], y: &[f64], normalization: usize) -> Result<Matrix> {
+    let n = x.len();
+    if n != y.len() {
+        return Err(Error::new(
+            "cov: X and Y must have the same number of observations",
+        ));
+    }
+    if n == 0 {
+        return Ok(Matrix::from_elem((2, 2), f64::NAN));
+    }
     let denom = covariance_denominator(n, normalization);
-    let mx = mean(&xv);
-    let my = mean(&yv);
-    let vx = xv.iter().map(|v| (v - mx).powi(2)).sum::<f64>() / denom;
-    let vy = yv.iter().map(|v| (v - my).powi(2)).sum::<f64>() / denom;
-    let cxy = xv
+    let mx = mean(x);
+    let my = mean(y);
+    let vx = x.iter().map(|v| (v - mx).powi(2)).sum::<f64>() / denom;
+    let vy = y.iter().map(|v| (v - my).powi(2)).sum::<f64>() / denom;
+    let cxy = x
         .iter()
-        .zip(&yv)
+        .zip(y)
         .map(|(a, b)| (a - mx) * (b - my))
         .sum::<f64>()
         / denom;
@@ -358,6 +455,27 @@ mod tests {
         assert!(singleton[[0, 0]].is_nan() && singleton[[0, 1]].is_nan());
         assert_eq!(singleton[[1, 1]], 0.0);
         assert!(cov_with_normalization(&v, 2).is_err());
+    }
+
+    #[test]
+    fn covariance_nan_rows_support_global_and_pairwise_omission() {
+        let x = array![[1.0, 1.0], [2.0, f64::NAN], [3.0, 3.0], [f64::NAN, 4.0]];
+        let omit = cov_with_nan_policy(&x, 0, CovNanPolicy::OmitRows).unwrap();
+        assert_eq!(omit, array![[2.0, 2.0], [2.0, 2.0]]);
+        let partial = cov_with_nan_policy(&x, 0, CovNanPolicy::PartialRows).unwrap();
+        assert_eq!(partial[[0, 0]], 1.0);
+        assert_eq!(partial[[0, 1]], 2.0);
+        assert_eq!(partial[[1, 0]], 2.0);
+        assert!((partial[[1, 1]] - 7.0 / 3.0).abs() < 1e-12);
+
+        let two = cov_xy_with_nan_policy(
+            &row(vec![1.0, 2.0, f64::NAN]),
+            &row(vec![1.0, 3.0, 5.0]),
+            0,
+            CovNanPolicy::OmitRows,
+        )
+        .unwrap();
+        assert_eq!(two, array![[0.5, 1.0], [1.0, 2.0]]);
     }
 
     #[test]

@@ -27,6 +27,10 @@ disp(num2str(pi)); disp(num2str(42)); disp(mat2str([1 2; 3 4.5]))
 disp(7); disp([1 2 3]); disp(-0.5)
 %%%% case curated_rounding
 disp(round(-2.5)); disp(fix(-2.7)); disp(mod(-7, 3)); disp(rem(-7, 3)); disp(mod(5, 0))
+%%%% case curated_variance_normalization
+disp(var([1 3], 0)); disp(var([1 3], 1)); disp(std([1 3], 0)); disp(std([1 3], 1))
+%%%% case curated_complex_covariance
+disp(cov([1+2i; 3i]))
 %%%% case curated_inf_nan
 disp(1 / 0); disp(-1 / 0); disp(0 / 0); disp(isnan([1 NaN]))
 %%%% case curated_control_flow

@@ -48,7 +48,10 @@ impl C {
     }
     fn div(self, o: C) -> C {
         let d = o.norm_sqr();
-        C::new((self.re * o.re + self.im * o.im) / d, (self.im * o.re - self.re * o.im) / d)
+        C::new(
+            (self.re * o.re + self.im * o.im) / d,
+            (self.im * o.re - self.re * o.im) / d,
+        )
     }
 }
 
@@ -67,7 +70,10 @@ impl Sub for C {
 impl Mul for C {
     type Output = C;
     fn mul(self, o: C) -> C {
-        C::new(self.re * o.re - self.im * o.im, self.re * o.im + self.im * o.re)
+        C::new(
+            self.re * o.re - self.im * o.im,
+            self.re * o.im + self.im * o.re,
+        )
     }
 }
 impl Neg for C {
@@ -98,7 +104,11 @@ impl IndexMut<(usize, usize)> for Mat {
 
 impl Mat {
     fn zeros(r: usize, c: usize) -> Mat {
-        Mat { r, c, d: vec![ZERO; r * c] }
+        Mat {
+            r,
+            c,
+            d: vec![ZERO; r * c],
+        }
     }
     fn eye(n: usize) -> Mat {
         let mut m = Mat::zeros(n, n);
@@ -163,14 +173,18 @@ impl Mat {
         self.d.iter().map(|z| z.abs()).fold(0.0, f64::max)
     }
     fn norm1(&self) -> f64 {
-        (0..self.c).map(|j| (0..self.r).map(|i| self[(i, j)].abs()).sum::<f64>()).fold(0.0, f64::max)
+        (0..self.c)
+            .map(|j| (0..self.r).map(|i| self[(i, j)].abs()).sum::<f64>())
+            .fold(0.0, f64::max)
     }
     fn is_real(&self) -> bool {
         self.d.iter().all(|z| z.im == 0.0)
     }
     fn square(&self, what: &str) -> Result<usize> {
         if self.r != self.c {
-            return Err(Error::new(format!("{what}: argument must be a square matrix")));
+            return Err(Error::new(format!(
+                "{what}: argument must be a square matrix"
+            )));
         }
         Ok(self.r)
     }
@@ -226,7 +240,14 @@ fn lu_factor(a: &Mat) -> (Mat, Vec<usize>, f64) {
     let mut perm: Vec<usize> = (0..m).collect();
     let mut sign = 1.0;
     for k in 0..m.min(n) {
-        let p = (k..m).max_by(|&i, &j| w[(i, k)].abs().total_cmp(&w[(j, k)].abs())).unwrap();
+        let p = (k..m)
+            .max_by(|&i, &j| {
+                w[(i, k)]
+                    .abs()
+                    .total_cmp(&w[(j, k)].abs())
+                    .then_with(|| j.cmp(&i))
+            })
+            .unwrap();
         if w[(p, k)].abs() == 0.0 {
             continue;
         }
@@ -357,7 +378,12 @@ fn schur(a: &Mat) -> Result<(Mat, Mat)> {
         if iter > 300 {
             return Err(Error::new("eig: failed to converge"));
         }
-        let (a0, b0, c0, d0) = (h[(hi - 1, hi - 1)], h[(hi - 1, hi)], h[(hi, hi - 1)], h[(hi, hi)]);
+        let (a0, b0, c0, d0) = (
+            h[(hi - 1, hi - 1)],
+            h[(hi - 1, hi)],
+            h[(hi, hi - 1)],
+            h[(hi, hi)],
+        );
         let mu = if iter % 10 == 0 {
             d0 + C::new(c0.abs(), 0.0)
         } else {
@@ -365,7 +391,11 @@ fn schur(a: &Mat) -> Result<(Mat, Mat)> {
             let disc = (half * half + b0 * c0).sqrt();
             let t = (a0 + d0).scale(0.5);
             let (m1, m2) = (t + disc, t - disc);
-            if (m1 - d0).abs() < (m2 - d0).abs() { m1 } else { m2 }
+            if (m1 - d0).abs() < (m2 - d0).abs() {
+                m1
+            } else {
+                m2
+            }
         };
         for k in l..=hi {
             h[(k, k)] = h[(k, k)] - mu;
@@ -462,7 +492,13 @@ fn eig_mat(a: &Mat, vectors: bool) -> Result<(Vec<C>, Mat)> {
                 }
             }
             let nrm = v.iter().map(|z| z.norm_sqr()).sum::<f64>().sqrt();
-            let big = v.iter().copied().fold(ZERO, |b, z| if z.abs() > b.abs() * (1.0 + 1e-12) { z } else { b });
+            let big = v.iter().copied().fold(ZERO, |b, z| {
+                if z.abs() > b.abs() * (1.0 + 1e-12) {
+                    z
+                } else {
+                    b
+                }
+            });
             // Rotate the phase so the dominant component is real (non-Hermitian case only).
             let rot = if herm { ONE } else { big.phase().conj() };
             for (i, z) in v.iter().enumerate() {
@@ -591,7 +627,9 @@ fn svd_full(a: &Mat) -> Result<(Mat, Vec<f64>, Mat)> {
             break;
         }
     }
-    let norms: Vec<f64> = (0..n).map(|j| (0..m).map(|i| u[(i, j)].norm_sqr()).sum::<f64>().sqrt()).collect();
+    let norms: Vec<f64> = (0..n)
+        .map(|j| (0..m).map(|i| u[(i, j)].norm_sqr()).sum::<f64>().sqrt())
+        .collect();
     let mut order: Vec<usize> = (0..n).collect();
     order.sort_by(|&i, &j| norms[j].total_cmp(&norms[i]));
     let smax = order.first().map_or(0.0, |&i| norms[i]);
@@ -602,7 +640,12 @@ fn svd_full(a: &Mat) -> Result<(Mat, Vec<f64>, Mat)> {
     for &j in &order {
         vcols.push(v.col(j));
         if norms[j] > tol {
-            ucols.push(u.col(j).into_iter().map(|z| z.scale(1.0 / norms[j])).collect());
+            ucols.push(
+                u.col(j)
+                    .into_iter()
+                    .map(|z| z.scale(1.0 / norms[j]))
+                    .collect(),
+            );
             s.push(norms[j]);
         } else {
             s.push(0.0);
@@ -656,7 +699,9 @@ pub fn solve(a: &CMatrix, b: &CMatrix) -> Result<CMatrix> {
             am.r, am.c, bm.r, bm.c
         )));
     }
-    Ok(least_squares_qr(&am, &bm).map_or_else(|| pinv_mat(&am, None).map(|p| p.mul(&bm)), Ok)?.to_cm())
+    Ok(least_squares_qr(&am, &bm)
+        .map_or_else(|| pinv_mat(&am, None).map(|p| p.mul(&bm)), Ok)?
+        .to_cm())
 }
 
 /// Least-squares (`m > n`) or minimum-norm (`m < n`) solution of a full-rank non-square system via
@@ -750,7 +795,13 @@ pub fn lu(a: &CMatrix) -> (CMatrix, CMatrix, CMatrix) {
     let mut u = Mat::zeros(k, n);
     for i in 0..m {
         for j in 0..k {
-            l[(i, j)] = if i == j { ONE } else if i > j { w[(i, j)] } else { ZERO };
+            l[(i, j)] = if i == j {
+                ONE
+            } else if i > j {
+                w[(i, j)]
+            } else {
+                ZERO
+            };
         }
     }
     for i in 0..k {
@@ -866,7 +917,11 @@ pub fn svd(a: &CMatrix, economy: bool) -> Result<(CMatrix, CMatrix, CMatrix)> {
             }
             t
         };
-        return Ok((trim(&u, m).to_cm(), diag_of(&sv, k, k).to_cm(), trim(&v, n).to_cm()));
+        return Ok((
+            trim(&u, m).to_cm(),
+            diag_of(&sv, k, k).to_cm(),
+            trim(&v, n).to_cm(),
+        ));
     }
     Ok((u.to_cm(), diag_of(&sv, m, n).to_cm(), v.to_cm()))
 }
@@ -923,8 +978,12 @@ pub fn norm(a: &CMatrix, p: NormType) -> Result<f64> {
         NormType::Fro => Ok(fro()),
         NormType::P(p) if p == 1.0 => Ok(largest(&mut m.columns().into_iter().map(|c| c.sum()))),
         NormType::P(p) if p == 2.0 => Ok(singular_values(a)?[[0, 0]]),
-        NormType::P(p) if p == f64::INFINITY => Ok(largest(&mut m.rows().into_iter().map(|r| r.sum()))),
-        NormType::P(_) => Err(Error::new("norm: only p = 1, 2, Inf and 'fro' are supported for matrices")),
+        NormType::P(p) if p == f64::INFINITY => {
+            Ok(largest(&mut m.rows().into_iter().map(|r| r.sum())))
+        }
+        NormType::P(_) => Err(Error::new(
+            "norm: only p = 1, 2, Inf and 'fro' are supported for matrices",
+        )),
     }
 }
 /// 2-norm condition number (infinite for singular matrices).
@@ -969,7 +1028,11 @@ fn basis(a: &CMatrix, null_space: bool) -> Result<CMatrix> {
     let (u, s, v) = svd_full(&am)?;
     let tol = rank_tol(&s, am.r, am.c);
     let r = s.iter().filter(|&&x| x > tol).count();
-    let (src, range) = if null_space { (&v, r..am.c) } else { (&u, 0..r) };
+    let (src, range) = if null_space {
+        (&v, r..am.c)
+    } else {
+        (&u, 0..r)
+    };
     let cols: Vec<Vec<C>> = range.map(|j| src.col(j)).collect();
     Ok(Mat::from_cols(&cols, src.r).to_cm())
 }
@@ -992,7 +1055,11 @@ pub fn expm(a: &CMatrix) -> Result<CMatrix> {
         return Err(Error::new("expm: matrix contains Inf or NaN values"));
     }
     let norm = a.norm1();
-    let s = if norm > 0.5 { (norm / 0.5).log2().ceil() as i32 } else { 0 };
+    let s = if norm > 0.5 {
+        (norm / 0.5).log2().ceil() as i32
+    } else {
+        0
+    };
     let mut sa = a.clone();
     let f = 0.5f64.powi(s);
     for z in &mut sa.d {
@@ -1030,7 +1097,11 @@ pub fn mpower(a: &CMatrix, p: (f64, f64)) -> Result<CMatrix> {
     let am = Mat::from_cm(a);
     let n = am.square("operator ^")?;
     if p.1 == 0.0 && p.0.fract() == 0.0 {
-        let mut base = if p.0 < 0.0 { solve_sq(&am, &Mat::eye(n))? } else { am };
+        let mut base = if p.0 < 0.0 {
+            solve_sq(&am, &Mat::eye(n))?
+        } else {
+            am
+        };
         let mut e = p.0.abs() as u64;
         let mut result = Mat::eye(n);
         while e > 0 {
@@ -1046,7 +1117,9 @@ pub fn mpower(a: &CMatrix, p: (f64, f64)) -> Result<CMatrix> {
     let powered: Vec<C> = vals
         .iter()
         .map(|&z| {
-            let w = CMatrix::scalar(z.re, z.im).epow(&CMatrix::scalar(p.0, p.1)).unwrap();
+            let w = CMatrix::scalar(z.re, z.im)
+                .epow(&CMatrix::scalar(p.0, p.1))
+                .unwrap();
             C::new(w.re[[0, 0]], w.im[[0, 0]])
         })
         .collect();
@@ -1062,7 +1135,14 @@ fn rdivide_mat(a: &Mat, b: &Mat) -> Result<Mat> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::array;
+    use crate::{Matrix, array};
+
+    #[test]
+    fn lu_pivot_ties_keep_the_first_row() {
+        let a = CMatrix::from_real(array![[1.0, 0.0], [1.0, 1.0]]);
+        let (_, _, permutation) = lu(&a);
+        assert_eq!(permutation.re, Matrix::eye(2));
+    }
 
     #[test]
     fn norms_follow_octave() {
@@ -1080,7 +1160,11 @@ mod tests {
         assert!((n(a.clone(), NormType::Fro) - 30f64.sqrt()).abs() < 1e-12);
         assert!(norm(&CMatrix::from_real(a), NormType::P(3.0)).is_err());
         assert_eq!(n(Matrix::zeros((0, 0)), NormType::P(2.0)), 0.0);
-        let z = CMatrix::new(array![[3.0, 0.0], [0.0, 1.0]], array![[4.0, 0.0], [0.0, 0.0]]).unwrap();
+        let z = CMatrix::new(
+            array![[3.0, 0.0], [0.0, 1.0]],
+            array![[4.0, 0.0], [0.0, 0.0]],
+        )
+        .unwrap();
         assert!((norm(&z, NormType::P(2.0)).unwrap() - 5.0).abs() < 1e-12);
     }
 }

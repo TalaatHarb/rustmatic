@@ -129,7 +129,6 @@ disp(meansq([1 2 3]) == 14/3);
         "vech([1 2])",
         "mode('a')",
         "histc([1 2], [2 1])",
-        "meansq(1+2i)",
     ] {
         assert!(run_to_string(src).is_err(), "{src}");
     }
